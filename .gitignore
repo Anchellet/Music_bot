@@ -1,0 +1,5 @@
+.env
+*.db
+bot_logs.txt
+downloads/
+__pycache__/
