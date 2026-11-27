@@ -259,6 +259,12 @@ def generate_search_message(user_id):
     markup.add(types.InlineKeyboardButton("❌ Отмена", callback_data="back_to_menu"))
     return text, markup
 
+def ydl_base():
+    opts = {'quiet': True, 'no_warnings': True, 'noplaylist': True, 'socket_timeout': 20}
+    if os.path.exists('cookies.txt'):  # необязательно: куки YouTube
+        opts['cookiefile'] = 'cookies.txt'
+    return opts
+
 # --- ПОИСК ---
 def search_music(message, query, search_type="Текст"):
     bot.send_chat_action(message.chat.id, 'typing')
@@ -270,7 +276,7 @@ def search_music(message, query, search_type="Текст"):
     queries_to_try = [clean_query]
     if len(words) > 1: queries_to_try.append(words[0])
     
-    ydl_opts = {'quiet': True, 'extract_flat': True, 'noplaylist': True, 'socket_timeout': 15, 'extractor_args': {'youtube': {'player_client': ['android', 'web']}}}
+    ydl_opts = {**ydl_base(), 'extract_flat': True, 'socket_timeout': 15}
     
     try:
         info = None
@@ -354,15 +360,27 @@ def download_specific_track(call, search_id, index):
         mp3_file = f"{safe_filename}.mp3"
 
         ydl_opts = {
+            **ydl_base(),
             'format': 'bestaudio/best',
             'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '128'}],
             'outtmpl': f'{safe_filename}.%(ext)s',
-            'quiet': True, 'noprogress': True, 'noplaylist': True, 'socket_timeout': 20,
-            'extractor_args': {'youtube': {'player_client': ['android', 'web']}}
+            'noprogress': True,
         }
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(video_url, download=True)
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(video_url, download=True)
+        except Exception as yt_err:
+            # YouTube не отдал трек (блокировка IP хостинга) -> ищем тот же трек в SoundCloud
+            print(f"[YouTube не отдал трек, пробую SoundCloud] {yt_err}")
+            sc_opts = dict(ydl_opts)
+            sc_opts.pop('cookiefile', None)
+            with yt_dlp.YoutubeDL(sc_opts) as ydl:
+                res = ydl.extract_info(f"scsearch1:{performer} {title}", download=True)
+            sc_entries = (res or {}).get('entries') or []
+            if not sc_entries:
+                raise yt_err
+            info = sc_entries[0]
 
         if not os.path.exists(mp3_file):
             raise FileNotFoundError("Файл не создался.")
