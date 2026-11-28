@@ -1520,4 +1520,4 @@ if __name__ == '__main__':
     if SET_PROFILE_TEXTS:
         setup_bot_profile()
     print(f"✅ Бот версии {VERSION} успешно запущен! Админ-панель: /admin", flush=True)
-    bot.infinite_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+    bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
