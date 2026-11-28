@@ -476,7 +476,7 @@ def admin_markup():
 # =====================================================================
 CYR_RE = re.compile(r'[а-яёіїєґ]', re.IGNORECASE)
 LRC_TIME_RE = re.compile(r'\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]')
-LYRICS_HEADERS = {'User-Agent': f'MusicTelegramBot/{VERSION}'}
+LYRICS_HEADERS = {'User-Agent': 'MusicTelegramBot/1.0'}   # только латиница: HTTP-заголовки не принимают кириллицу
 LYRICS_MIN_SCORE = 0.65          # ниже этого считаем, что нашлась другая песня
 LYRICS_BUDGET_SEC = 25           # общий лимит времени на поиск текста
 
