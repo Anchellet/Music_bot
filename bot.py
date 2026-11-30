@@ -34,7 +34,7 @@ DB_FILE = os.path.join(DATA_DIR, "music_bot.db")
 LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 DOWNLOADS = "downloads"
 
-VERSION = "1.1"
+VERSION = "1.2"
 MAX_FILE_SIZE_MB = 49            # лимит Telegram для ботов - 50 МБ
 MAX_DURATION_SEC = 15 * 60       # дольше 15 минут не качаем
 MAX_PARALLEL_DOWNLOADS = 3       # одновременных загрузок (бережём память и процессор)
@@ -1425,8 +1425,37 @@ def do_broadcast(chat_id, status_id, text):
               chat_id, status_id)
 
 
+@bot.message_handler(commands=['song'])
+def song_command(message):
+    if message.from_user is None:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    first = parts[0] if parts else ""
+    if '@' in first and first.split('@', 1)[1].lower() != BOT_USERNAME.lstrip('@').lower():
+        return   # команда адресована другому боту
+    user = message.from_user
+    add_user(user.id, user.username)
+    query = parts[1].strip() if len(parts) > 1 else ""
+    if not query and message.reply_to_message:      # /song в ответ на сообщение с названием
+        query = (message.reply_to_message.text or message.reply_to_message.caption or "").strip()
+    if not query:
+        bot.reply_to(message, "🎶 Напиши название после команды:\n<code>/song Название песни</code>",
+                     parse_mode='HTML')
+        return
+    if too_fast(user.id):
+        bot.reply_to(message, MSG_FLOOD)
+        return
+    match = LINK_RE.search(query)
+    if match:
+        handle_link(message, match.group(0))
+        return
+    search_music(message, query[:150], search_type="Команда /song")
+
+
 @bot.message_handler(content_types=['text'])
 def handle_text(message):
+    if message.chat.type != 'private':
+        return   # в группах бот не реагирует на обычные сообщения, только на /song
     text = (message.text or "").strip()
     if not text or text.startswith('/'):
         return
@@ -1729,6 +1758,8 @@ def handle_document(message):
 
 @bot.message_handler(content_types=['voice', 'video_note', 'audio'])
 def handle_voice(message):
+    if message.chat.type != 'private':
+        return   # в группах не распознаём каждое голосовое
     state = get_waiting(message.from_user.id)
     if state and state['action'] == 'edit_audio':
         if message.content_type == 'audio':
