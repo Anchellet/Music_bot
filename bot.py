@@ -34,7 +34,7 @@ DB_FILE = os.path.join(DATA_DIR, "music_bot.db")
 LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 DOWNLOADS = "downloads"
 
-VERSION = "1.0 Релиз"
+VERSION = "1.1"
 MAX_FILE_SIZE_MB = 49            # лимит Telegram для ботов - 50 МБ
 MAX_DURATION_SEC = 15 * 60       # дольше 15 минут не качаем
 MAX_PARALLEL_DOWNLOADS = 3       # одновременных загрузок (бережём память и процессор)
@@ -46,6 +46,12 @@ LOG_MAX_BYTES = 5 * 1024 * 1024
 SET_PROFILE_TEXTS = False        # НЕ менять описание бота и список команд при запуске (всё берётся из BotFather)
 
 CAPTION = f"🎵 Скачано в {BOT_USERNAME}"
+INLINE_CAPTION = f"🎵 Скачано из {BOT_USERNAME}"   # подпись под треком, отправленным через инлайн
+INLINE_RESULTS = 5                                 # сколько треков показывать в инлайн-окне
+# Куда бот временно загружает файл, чтобы получить file_id для инлайн-сообщения.
+# По умолчанию это личка админа. Лучше свой приватный канал: добавь туда бота админом
+# и укажи id канала (вида -100...) в переменной окружения STORAGE_CHAT_ID.
+STORAGE_CHAT_ID = int(os.environ.get("STORAGE_CHAT_ID", str(ADMIN_ID)))
 
 bot = telebot.TeleBot(BOT_TOKEN, threaded=True, num_threads=8)
 
@@ -62,6 +68,7 @@ search_counter = itertools.count(1)
 download_slots = threading.BoundedSemaphore(MAX_PARALLEL_DOWNLOADS)
 pool = ThreadPoolExecutor(max_workers=4)
 yt_blocked_until = 0.0                 # YouTube временно не отдаёт треки -> идём в SoundCloud
+inline_entries = OrderedDict()         # id инлайн-результата -> трек (чтобы скачать после выбора)
 
 
 class UserError(Exception):
@@ -73,17 +80,19 @@ class UserError(Exception):
 # =====================================================================
 MENU_SEARCH = "🎵 Поиск музыки"
 MENU_SHAZAM = "🎤 Shazam (по аудио)"
+MENU_EDIT = "✏️ Редактировать названия"
 MENU_PROFILE = "👤 Мой профиль"
 MENU_TOP = "🔥 Топ запросов"
 MENU_HELP = "❓ Помощь"
-MENU_BUTTONS = (MENU_SEARCH, MENU_SHAZAM, MENU_PROFILE, MENU_TOP, MENU_HELP)
+MENU_BUTTONS = (MENU_SEARCH, MENU_SHAZAM, MENU_EDIT, MENU_PROFILE, MENU_TOP, MENU_HELP)
 
 HELP_TEXT = (
     "💡 <b>Как мной пользоваться</b>\n\n"
     "🔎 <b>Поиск.</b> Напиши название трека или «автор + название».\n"
     "🔗 <b>Ссылка.</b> Пришли ссылку на YouTube или SoundCloud, и я скачаю трек.\n"
     "🎤 <b>Shazam.</b> Отправь голосовое или аудио с играющей музыкой, и я узнаю, что это.\n"
-    "✏️ <b>Редактор.</b> Под треком есть кнопки: название, автор, обложка.\n"
+    "✏️ <b>Редактор.</b> Нажми «Редактировать названия» в меню и пришли mp3: я поменяю название, автора или обложку. "
+    "Те же кнопки есть под каждым скачанным треком.\n"
     "📜 <b>Текст песни.</b> Кнопка под треком.\n"
     f"⚡ <b>Инлайн.</b> В любом чате набери {BOT_USERNAME} и название песни.\n\n"
     "✖️ /cancel отменяет текущее действие."
@@ -393,6 +402,7 @@ def safe_edit(text, chat_id, message_id, markup=None):
 def get_main_menu():
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     markup.add(types.KeyboardButton(MENU_SEARCH), types.KeyboardButton(MENU_SHAZAM))
+    markup.add(types.KeyboardButton(MENU_EDIT))
     markup.add(types.KeyboardButton(MENU_PROFILE), types.KeyboardButton(MENU_TOP))
     markup.add(types.KeyboardButton(MENU_HELP))
     return markup
@@ -828,26 +838,31 @@ def apply_track_edit(chat_id, user_id, msg_id, title=None, performer=None, cover
 # =====================================================================
 #  СКАЧИВАНИЕ
 # =====================================================================
-def make_progress_hook(chat_id, message_id, header):
+def make_progress_hook(chat_id, message_id, header, inline_id=None):
     state = {'last': 0.0, 'stage': 'download'}
+    interval = 3.5 if inline_id else 2.5
+
+    def push(text):
+        if inline_id:
+            safe_edit_inline(text, inline_id, inline_loading_markup())
+        else:
+            safe_edit(text, chat_id, message_id)
 
     def hook(d):
         try:
             if d.get('status') == 'downloading':
                 now = time.time()
-                if now - state['last'] < 2.5:
+                if now - state['last'] < interval:
                     return
                 total = d.get('total_bytes') or d.get('total_bytes_estimate')
                 if not total:
                     return
                 state['last'] = now
                 percent = int(d.get('downloaded_bytes', 0) * 100 / total)
-                safe_edit(f"⬇️ <b>Скачиваю…</b>\n{header}\n\n{progress_bar(percent)} {percent}%",
-                          chat_id, message_id)
+                push(f"⬇️ <b>Скачиваю…</b>\n{header}\n\n{progress_bar(percent)} {percent}%")
             elif d.get('status') == 'finished' and state['stage'] == 'download':
                 state['stage'] = 'convert'
-                safe_edit(f"🎛 <b>Обрабатываю звук…</b>\n{header}\n\n{progress_bar(100)} 100%",
-                          chat_id, message_id)
+                push(f"🎛 <b>Обрабатываю звук…</b>\n{header}\n\n{progress_bar(100)} 100%")
         except Exception:
             pass
 
@@ -998,6 +1013,122 @@ def finish_download(chat_id, user, status_id, sent, title, performer, entry, cac
         bot.delete_message(chat_id, status_id)
     except Exception:
         pass
+
+
+# =====================================================================
+#  ИНЛАЙН-ЗАГРУЗКА (трек отправляется в любой чат)
+# =====================================================================
+def remember_inline_entry(entry):
+    inline_entries[entry['key']] = entry
+    inline_entries.move_to_end(entry['key'])
+    while len(inline_entries) > 500:
+        inline_entries.popitem(last=False)
+
+
+def inline_loading_markup():
+    # Кнопка нужна, чтобы Telegram прислал боту inline_message_id и бот смог заменить сообщение треком
+    markup = types.InlineKeyboardMarkup()
+    markup.add(types.InlineKeyboardButton("⏳ Загрузка…", callback_data="inline_wait"))
+    return markup
+
+
+def safe_edit_inline(text, inline_id, markup=None):
+    try:
+        return bot.edit_message_text(text, inline_message_id=inline_id, parse_mode='HTML', reply_markup=markup)
+    except Exception as e:
+        if "not modified" not in str(e):
+            print(f"[EDIT INLINE] {e}")
+        return None
+
+
+def inline_send_audio(inline_id, file_id, title, performer):
+    """Заменяет сообщение «Загрузка…» самим треком. reply_markup не передаём, поэтому кнопка исчезает."""
+    media = types.InputMediaAudio(file_id, caption=INLINE_CAPTION, title=title, performer=performer)
+    bot.edit_message_media(media, inline_message_id=inline_id)
+
+
+def inline_finish(user, entry, file_id, title, performer, cached_hit):
+    save_to_history(user.id, f"{performer} - {title}")
+    if not cached_hit:
+        save_cached_track(entry['key'], file_id, title, performer)
+    save_inline_cache(f"{performer} {title}", file_id, title, performer)
+    write_log(user.username, user.id, "Инлайн", f"{performer} - {title}",
+              "из кэша" if cached_hit else "Успешно скачан")
+
+
+def run_inline_download(user, inline_id, entry):
+    got_slot = False
+    work_dir = None
+    storage_msg = None
+    title, performer = clean_metadata(entry['title'], entry['uploader'])
+    header = f"🎵 <b>{h(performer)} — {h(title)}</b>"
+    markup = inline_loading_markup()
+    try:
+        if entry.get('duration') and entry['duration'] > MAX_DURATION_SEC:
+            safe_edit_inline(MSG_TOO_LONG, inline_id)
+            return
+
+        # 1) Уже скачивали: отправляем сразу
+        cached = get_cached_track(entry['key'])
+        if cached:
+            try:
+                inline_send_audio(inline_id, cached[0], title, performer)
+                inline_finish(user, entry, cached[0], title, performer, cached_hit=True)
+                return
+            except Exception as e:
+                print(f"[ИНЛАЙН КЭШ] не вышло, качаю заново: {e}")
+
+        # 2) Очередь загрузок
+        if not download_slots.acquire(blocking=False):
+            safe_edit_inline(f"⏳ <b>Ты в очереди</b>\n{header}\n\nСкоро начну…", inline_id, markup)
+            download_slots.acquire()
+        got_slot = True
+
+        safe_edit_inline(f"⬇️ <b>Скачиваю…</b>\n{header}\n\n{progress_bar(0)} 0%", inline_id, markup)
+        work_dir = make_temp_dir()
+        thumb_future = pool.submit(fetch_bytes, entry.get('thumb'))
+
+        hook = make_progress_hook(None, None, header, inline_id=inline_id)
+        info, mp3_file = download_audio(entry, work_dir, performer, title, hook)
+
+        size_mb = os.path.getsize(mp3_file) / (1024 * 1024)
+        if size_mb > MAX_FILE_SIZE_MB:
+            safe_edit_inline(f"📦 Файл получился слишком большим ({size_mb:.0f} МБ). Выбери другой трек.", inline_id)
+            return
+
+        safe_edit_inline(f"📤 <b>Отправляю…</b>\n{header}", inline_id, markup)
+        thumb_path = None
+        try:
+            thumb_bytes = thumb_future.result(timeout=8) or fetch_bytes(info.get('thumbnail'))
+            if thumb_bytes:
+                thumb_path = os.path.join(work_dir, 'thumb.jpg')
+                make_thumb(thumb_bytes, thumb_path)
+        except Exception as e:
+            print(f"[ОБЛОЖКА] {e}")
+            thumb_path = None
+
+        # Инлайн-сообщение нельзя заменить загруженным файлом, только file_id.
+        # Поэтому сначала загружаем трек в служебный чат и берём оттуда file_id.
+        duration = info.get('duration') or entry.get('duration')
+        with open(mp3_file, 'rb') as audio:
+            storage_msg = send_audio_safe(STORAGE_CHAT_ID, audio, title, performer, thumb_path, duration)
+        file_id = storage_msg.audio.file_id
+        inline_send_audio(inline_id, file_id, title, performer)
+        inline_finish(user, entry, file_id, title, performer, cached_hit=False)
+
+    except Exception as e:
+        print(f"[ОШИБКА ИНЛАЙН-ЗАГРУЗКИ] {e}")
+        safe_edit_inline(MSG_DL_FAILED + f"\n\nМожно скачать в боте 👉 {BOT_USERNAME}", inline_id)
+    finally:
+        if got_slot:
+            download_slots.release()
+        if work_dir:
+            shutil.rmtree(work_dir, ignore_errors=True)
+        if storage_msg is not None and STORAGE_CHAT_ID == ADMIN_ID:
+            try:
+                bot.delete_message(STORAGE_CHAT_ID, storage_msg.message_id)  # не засоряем личку админа
+            except Exception:
+                pass
 
 
 # =====================================================================
@@ -1197,6 +1328,14 @@ def handle_text(message):
     if text == MENU_SHAZAM:
         bot.reply_to(message, "🎤 Отправь голосовое сообщение или аудиофайл с играющей музыкой, и я узнаю трек.")
         return
+    if text == MENU_EDIT:
+        waiting[user_id] = {'action': 'edit_audio', 'msg_id': 0, 'ts': time.time()}
+        bot.reply_to(message,
+                     "✏️ <b>Редактор названий</b>\n\n"
+                     "Отправь мне аудиофайл (mp3 или m4a, до 20 МБ). Я верну его с кнопками, "
+                     "где можно поменять <b>название</b>, <b>автора</b> и <b>обложку</b>.\n\n"
+                     "✖️ /cancel отменяет действие.", parse_mode='HTML')
+        return
     if text == MENU_PROFILE:
         profile_text, markup = profile_view(user_id)
         bot.send_message(message.chat.id, profile_text, parse_mode='HTML', reply_markup=markup)
@@ -1240,6 +1379,9 @@ def handle_text(message):
             safe_edit("😔 Не удалось обновить трек. Файлы больше 20 МБ изменить нельзя.",
                       message.chat.id, status.message_id)
         return
+    if state and state['action'] == 'edit_audio':
+        bot.reply_to(message, "📎 Жду от тебя аудиофайл. Отправь трек или нажми /cancel.")
+        return
     waiting.pop(user_id, None)
 
     if too_fast(user_id):
@@ -1269,10 +1411,18 @@ def send_lyrics(chat_id, reply_to_message, data):
 
 @bot.callback_query_handler(func=lambda call: True)
 def callback_inline(call):
+    if call.data == "inline_wait":
+        try:
+            bot.answer_callback_query(call.id, "⏳ Трек загружается, подожди немного")
+        except Exception:
+            pass
+        return
     try:
         bot.answer_callback_query(call.id)
     except Exception:
         pass
+    if call.message is None:  # кнопки внутри инлайн-сообщений
+        return
     user_id = call.from_user.id
     chat_id = call.message.chat.id
     message_id = call.message.message_id
@@ -1405,8 +1555,68 @@ def shazam_worker(message):
             shutil.rmtree(work_dir, ignore_errors=True)
 
 
+def edit_intake(message):
+    """Принимает mp3/m4a в режиме редактора и возвращает его с кнопками правки."""
+    chat_id = message.chat.id
+    user = message.from_user
+    try:
+        if message.content_type == 'audio':
+            media = message.audio
+            title, performer = media.title, media.performer
+        else:
+            media = message.document
+            title = performer = None
+        file_name = media.file_name or ""
+        if media.file_size and media.file_size > 20 * 1024 * 1024:
+            bot.reply_to(message, "📦 Файл больше 20 МБ: Telegram не даёт боту скачивать такие файлы, "
+                                  "а для смены названия это нужно. Отправь файл поменьше.")
+            return
+        if not (title and performer):
+            parsed_title, parsed_performer = clean_metadata(title or os.path.splitext(file_name)[0] or "Без названия",
+                                                            performer or "Unknown")
+            title = title or parsed_title
+            performer = performer or parsed_performer
+        title, performer = title[:120], performer[:120]
+
+        status = bot.reply_to(message, "⏳ Принимаю трек…")
+        if message.content_type == 'audio':
+            sent = bot.send_audio(chat_id, media.file_id, caption=CAPTION, timeout=60)
+        else:
+            audio = BytesIO(bot.download_file(bot.get_file(media.file_id).file_path))
+            audio.name = file_name or "track.mp3"
+            sent = send_audio_safe(chat_id, audio, title, performer)
+        register_track(chat_id, user.id, sent, title, performer)
+        waiting.pop(user.id, None)
+        safe_edit(f"✅ <b>Трек получил!</b>\n🎵 {h(performer)} — {h(title)}\n\n"
+                  "Жми кнопки под треком: ✏️ Название, 👤 Автор или 🖼 Обложка.", chat_id, status.message_id)
+        write_log(user.username, user.id, "Редактор", f"{performer} - {title}", "Файл получен")
+    except Exception as e:
+        print(f"[ОШИБКА РЕДАКТОРА (ФАЙЛ)] {e}")
+        bot.reply_to(message, "😔 Не получилось принять файл. Попробуй ещё раз или отправь другой.")
+
+
+@bot.message_handler(content_types=['document'])
+def handle_document(message):
+    state = get_waiting(message.from_user.id)
+    if not state or state['action'] != 'edit_audio':
+        return
+    doc = message.document
+    ext = os.path.splitext(doc.file_name or "")[1].lower()
+    if ext not in ('.mp3', '.m4a') and (doc.mime_type or '') not in ('audio/mpeg', 'audio/mp4', 'audio/x-m4a'):
+        bot.reply_to(message, "📎 Поддерживаются mp3 и m4a. Отправь подходящий файл или нажми /cancel.")
+        return
+    threading.Thread(target=edit_intake, args=(message,), daemon=True).start()
+
+
 @bot.message_handler(content_types=['voice', 'video_note', 'audio'])
 def handle_voice(message):
+    state = get_waiting(message.from_user.id)
+    if state and state['action'] == 'edit_audio':
+        if message.content_type == 'audio':
+            threading.Thread(target=edit_intake, args=(message,), daemon=True).start()
+        else:
+            bot.reply_to(message, "📎 Для редактора нужен аудиофайл (mp3), а не голосовое. Отправь трек или /cancel.")
+        return
     media = message.voice or message.video_note or message.audio
     if media.file_size and media.file_size > 20 * 1024 * 1024:
         bot.reply_to(message, "📦 Файл больше 20 МБ. Отправь фрагмент покороче (хватит 10–20 секунд).")
@@ -1442,30 +1652,53 @@ def handle_photo(message):
 # =====================================================================
 #  ИНЛАЙН
 # =====================================================================
+def build_inline_article(entry):
+    title, performer = clean_metadata(entry['title'], entry['uploader'])
+    content = types.InputTextMessageContent(
+        message_text=f"⏳ <b>Загрузка…</b>\n🎵 <b>{h(performer)} — {h(title)}</b>", parse_mode='HTML')
+    kwargs = dict(id=entry['key'], title=short(f"{performer} — {title}", 60),
+                  description=f"⏱ {format_duration(entry['duration'])} · нажми, чтобы отправить в чат",
+                  input_message_content=content, reply_markup=inline_loading_markup())
+    if entry.get('thumb'):
+        try:
+            return types.InlineQueryResultArticle(**kwargs, thumbnail_url=entry['thumb'])
+        except TypeError:  # старая версия библиотеки
+            return types.InlineQueryResultArticle(**kwargs, thumb_url=entry['thumb'])
+    return types.InlineQueryResultArticle(**kwargs)
+
+
 @bot.inline_handler(lambda query: len(query.query.strip()) > 2)
 def query_text(inline_query):
     try:
-        query = inline_query.query.strip()
-        rows = search_inline_cache(query)
-        if rows:
-            results = [types.InlineQueryResultCachedAudio(id=str(rowid), audio_file_id=file_id, caption=CAPTION)
-                       for rowid, file_id, _title, _performer in rows]
-            bot.answer_inline_query(inline_query.id, results, cache_time=60)
+        query = inline_query.query.strip()[:100]
+        entries = search_tracks(query.replace('-', ' ').strip())[:INLINE_RESULTS]
+        if not entries:
+            nothing = types.InlineQueryResultArticle(
+                id='none', title="😕 Ничего не нашёл", description="Попробуй изменить запрос",
+                input_message_content=types.InputTextMessageContent(
+                    message_text=f"😕 По запросу «{h(query)}» ничего не нашлось.", parse_mode='HTML'))
+            bot.answer_inline_query(inline_query.id, [nothing], cache_time=5)
             return
-
-        link = f"https://t.me/{BOT_USERNAME.lstrip('@')}"
-        result = types.InlineQueryResultArticle(
-            id='search',
-            title=f"🔎 Найти и скачать: {query}",
-            description="Этого трека ещё нет в кэше. Нажми, чтобы отправить ссылку на бота.",
-            input_message_content=types.InputTextMessageContent(
-                message_text=(f"🎵 <b>Ищу:</b> {h(query)}\n\n"
-                              f"Скачай этот трек в боте 👉 {link}"),
-                parse_mode='HTML'),
-        )
-        bot.answer_inline_query(inline_query.id, [result], cache_time=1)
+        for entry in entries:
+            remember_inline_entry(entry)
+        bot.answer_inline_query(inline_query.id, [build_inline_article(e) for e in entries],
+                                cache_time=120, is_personal=False)
     except Exception as e:
         print(f"[ИНЛАЙН] {e}")
+
+
+@bot.chosen_inline_handler(func=lambda chosen: True)
+def chosen_inline(chosen):
+    """Человек выбрал трек в инлайн-окне: качаем и заменяем сообщение «Загрузка…» самим треком."""
+    inline_id = chosen.inline_message_id
+    if not inline_id:
+        print("[ИНЛАЙН] нет inline_message_id: в @BotFather включи /setinlinefeedback (Enabled / 100%)")
+        return
+    entry = inline_entries.get(chosen.result_id)
+    if not entry:
+        safe_edit_inline("⌛ Результат устарел. Начни поиск заново.", inline_id)
+        return
+    threading.Thread(target=run_inline_download, args=(chosen.from_user, inline_id, entry), daemon=True).start()
 
 
 # =====================================================================
