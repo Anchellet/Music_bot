@@ -150,6 +150,11 @@ def init_db():
     db("CREATE INDEX IF NOT EXISTS idx_history_user ON history(user_id)")
     db("CREATE INDEX IF NOT EXISTS idx_history_query ON history(query)")
     db("CREATE INDEX IF NOT EXISTS idx_fav_user ON favorites(user_id)")
+    # переходы по рекламным ссылкам: один пользователь учитывается один раз на ссылку
+    db("""CREATE TABLE IF NOT EXISTS ref_joins (
+            user_id INTEGER, code TEXT, ts TEXT, is_new INTEGER,
+            PRIMARY KEY (user_id, code))""")
+    db("CREATE INDEX IF NOT EXISTS idx_ref_code ON ref_joins(code)")
 
 
 def now_str():
@@ -164,6 +169,41 @@ def add_user(user_id, username):
 
 def get_all_users():
     return [row[0] for row in db("SELECT user_id FROM users", fetch="all")]
+
+
+# ---------- рекламные ссылки ----------
+REF_CODE_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+
+
+def bot_link(code=None):
+    base = f"https://t.me/{BOT_USERNAME.lstrip('@')}"
+    return f"{base}?start={code}" if code else base
+
+
+def make_ref_code(name):
+    """Название кампании -> безопасный код для ссылки (латиница, цифры, _ и -)."""
+    code = re.sub(r'[^A-Za-z0-9_-]+', '_', (name or '').strip()).strip('_')
+    return code[:64]
+
+
+def record_ref(user_id, code, is_new):
+    db("INSERT OR IGNORE INTO ref_joins (user_id, code, ts, is_new) VALUES (?, ?, ?, ?)",
+       (user_id, code, now_str(), 1 if is_new else 0))
+
+
+def ref_summary():
+    """[(код, всего зашло, из них новых, из них что-то скачивали/искали)]"""
+    return db("""SELECT r.code, COUNT(*), SUM(r.is_new),
+                        SUM(CASE WHEN EXISTS (SELECT 1 FROM history h WHERE h.user_id = r.user_id) THEN 1 ELSE 0 END)
+                 FROM ref_joins r GROUP BY r.code ORDER BY MAX(r.ts) DESC""", fetch="all")
+
+
+def ref_users(code):
+    """[(user_id, username, время, новый?, запросов)] по одной ссылке."""
+    return db("""SELECT r.user_id, u.username, r.ts, r.is_new,
+                        (SELECT COUNT(*) FROM history h WHERE h.user_id = r.user_id)
+                 FROM ref_joins r LEFT JOIN users u ON u.user_id = r.user_id
+                 WHERE r.code = ? ORDER BY r.ts DESC""", (code,), "all")
 
 
 def save_to_history(user_id, query):
@@ -477,6 +517,7 @@ def admin_markup():
         types.InlineKeyboardButton("📋 Последние действия", callback_data="admin_logs"),
         types.InlineKeyboardButton("💾 База данных", callback_data="admin_backup"),
         types.InlineKeyboardButton("📄 Файл логов", callback_data="admin_logfile"),
+        types.InlineKeyboardButton("🔗 Рекламные ссылки", callback_data="admin_links"),
     )
     return markup
 
@@ -1254,7 +1295,14 @@ def send_help(chat_id):
 @bot.message_handler(commands=['start'])
 def send_welcome(message):
     user = message.from_user
+    existed = db("SELECT 1 FROM users WHERE user_id = ?", (user.id,), "one") is not None
     add_user(user.id, user.username)
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) > 1 and REF_CODE_RE.match(parts[1].strip()):
+        try:
+            record_ref(user.id, parts[1].strip(), is_new=not existed)
+        except Exception as e:
+            print(f"[ССЫЛКИ] {e}")
     name = h(user.first_name or "друг")
     text = (f"🎶 <b>Привет, {name}! Я музыкальный бот.</b>\n\n"
             "Вот что я умею:\n"
@@ -1284,6 +1332,75 @@ def admin_panel(message):
     if message.from_user.id != ADMIN_ID:
         return
     bot.send_message(message.chat.id, admin_text(), parse_mode='HTML', reply_markup=admin_markup())
+
+
+def refs_text():
+    rows = ref_summary()
+    if not rows:
+        return ("🔗 <b>Рекламные ссылки</b>\n\nПока по ссылкам никто не заходил.\n\n"
+                "Создать ссылку: <code>/link название</code>, например <code>/link tiktok</code>")
+    lines = ["🔗 <b>Рекламные ссылки</b>\n"]
+    for code, total, new, active in rows[:30]:
+        lines.append(f"• <code>{h(code)}</code>: зашло <b>{total}</b> (новых {new or 0}, пользовались {active or 0})")
+    lines.append("\nСписок людей: <code>/linkstats название</code>\nНовая ссылка: <code>/link название</code>")
+    return "\n".join(lines)
+
+
+@bot.message_handler(commands=['link'])
+def admin_make_link(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    code = make_ref_code(parts[1]) if len(parts) > 1 else ""
+    if not code:
+        bot.reply_to(message, "Напиши название кампании: <code>/link tiktok</code>\n"
+                              "Допустимы латиница, цифры, _ и -.", parse_mode='HTML')
+        return
+    bot.reply_to(message, f"🔗 Ссылка для <b>{h(code)}</b>:\n\n<code>{h(bot_link(code))}</code>\n\n"
+                          f"Статистика: <code>/linkstats {h(code)}</code>",
+                 parse_mode='HTML', disable_web_page_preview=True)
+
+
+@bot.message_handler(commands=['links'])
+def admin_links(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    bot.send_message(message.chat.id, refs_text(), parse_mode='HTML')
+
+
+@bot.message_handler(commands=['linkstats'])
+def admin_link_stats(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    code = make_ref_code(parts[1]) if len(parts) > 1 else ""
+    if not code:
+        bot.send_message(message.chat.id, refs_text(), parse_mode='HTML')
+        return
+    rows = ref_users(code)
+    if not rows:
+        bot.reply_to(message, f"По ссылке «{code}» пока никто не заходил.\n{bot_link(code)}")
+        return
+    new = sum(1 for r in rows if r[3])
+    active = sum(1 for r in rows if r[4])
+    head = (f"🔗 <b>{h(code)}</b>\n"
+            f"👥 Зашло: <b>{len(rows)}</b> (новых {new}, уже были {len(rows) - new})\n"
+            f"🎵 Пользовались ботом: <b>{active}</b>\n\n")
+    lines = []
+    for uid, username, ts, is_new, queries in rows:
+        who = f"@{h(username)}" if username else f"id {uid}"
+        lines.append(f"{h(ts[5:16])} {who} {'🆕' if is_new else '↩️'} запросов: {queries}")
+    body = "\n".join(lines[:40])
+    if len(lines) > 40:
+        body += f"\n… и ещё {len(lines) - 40} (полный список в файле)"
+    bot.send_message(message.chat.id, head + body, parse_mode='HTML')
+    if len(lines) > 40:
+        plain = [f"{ts}\t{('@' + username) if username else 'id ' + str(uid)}\t{uid}\t"
+                 f"{'новый' if is_new else 'уже был'}\tзапросов: {queries}"
+                 for uid, username, ts, is_new, queries in rows]
+        buf = BytesIO(("\n".join(plain)).encode('utf-8'))
+        buf.name = f"link_{code}.txt"
+        bot.send_document(message.chat.id, buf, caption=f"📄 Полный список: {code}")
 
 
 def do_broadcast(chat_id, status_id, text):
@@ -1438,6 +1555,8 @@ def callback_inline(call):
                 bot.send_message(chat_id, "📢 Отправь текст рассылки одним сообщением (или /cancel).")
             elif data == "admin_stats":
                 safe_edit(admin_text(), chat_id, message_id, admin_markup())
+            elif data == "admin_links":
+                bot.send_message(chat_id, refs_text(), parse_mode='HTML')
             elif data == "admin_logs":
                 lines = tail_log(15)
                 body = "\n".join(lines) if lines else "Пока пусто."
