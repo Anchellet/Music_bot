@@ -1,0 +1,71 @@
+"""Клавиатуры и экран профиля."""
+from telebot import types
+
+from achievements import ACHIEVEMENTS, streaks
+from database import db, get_favorites, get_join_date, get_lang, get_stats, user_playlists
+from helpers import h
+from texts import DEFAULT_LANG, LANGS, LANG_ORDER, tl
+
+
+def get_main_menu(user_id=None):
+    lang = get_lang(user_id) if user_id else DEFAULT_LANG
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    markup.add(types.KeyboardButton(tl(lang, 'm_search')), types.KeyboardButton(tl(lang, 'm_shazam')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_playlists')), types.KeyboardButton(tl(lang, 'm_suggest')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_edit')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_profile')), types.KeyboardButton(tl(lang, 'm_top')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_help')))
+    return markup
+
+
+def get_track_edit_menu(user_id, msg_id, group=False):
+    lang = get_lang(user_id)
+    markup = types.InlineKeyboardMarkup(row_width=3)
+    markup.add(
+        types.InlineKeyboardButton(tl(lang, 'b_title'), callback_data=f"ed_title_{user_id}_{msg_id}"),
+        types.InlineKeyboardButton(tl(lang, 'b_artist'), callback_data=f"ed_artist_{user_id}_{msg_id}"),
+        types.InlineKeyboardButton(tl(lang, 'b_cover'), callback_data=f"ed_cover_{user_id}_{msg_id}"),
+    )
+    markup.add(
+        types.InlineKeyboardButton(tl(lang, 'b_lyrics'), callback_data=f"lyrics_{user_id}_{msg_id}"),
+        types.InlineKeyboardButton(tl(lang, 'b_fav'), callback_data=f"fav_track_{user_id}_{msg_id}"),
+    )
+    markup.add(
+        types.InlineKeyboardButton(tl(lang, 'b_playlist'), callback_data=f"pladd_{user_id}_{msg_id}"),
+        types.InlineKeyboardButton(tl(lang, 'b_about'), callback_data=f"about_{user_id}_{msg_id}"),
+    )
+    if group:
+        markup.add(types.InlineKeyboardButton(tl(lang, 'b_group_playlist'), callback_data=f"gpladd_{user_id}_{msg_id}"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'b_back'), callback_data=f"back_search_{user_id}"))
+    return markup
+
+
+def profile_view(user_id):
+    lang = get_lang(user_id)
+    achieved = db("SELECT COUNT(*) FROM achievements WHERE user_id = ?", (user_id,), "one")[0]
+    text = tl(lang, 'profile', uid=user_id, since=h(get_join_date(user_id)), tracks=get_stats(user_id),
+              favs=len(get_favorites(user_id)), pls=len(user_playlists(user_id)),
+              ach=achieved, ach_total=len(ACHIEVEMENTS), streak=streaks(user_id)[0])
+    markup = types.InlineKeyboardMarkup(row_width=2)
+    markup.add(types.InlineKeyboardButton(tl(lang, 'p_history'), callback_data="history"),
+               types.InlineKeyboardButton(tl(lang, 'p_favs'), callback_data="show_favorites"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'm_playlists'), callback_data="pl_list"),
+               types.InlineKeyboardButton(tl(lang, 'p_ach'), callback_data="ach"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'p_subs'), callback_data="subs"),
+               types.InlineKeyboardButton(tl(lang, 'p_lang'), callback_data="lang_menu"))
+    return text, markup
+
+
+def back_to_profile_markup(extra=None, user_id=None):
+    lang = get_lang(user_id) if user_id else DEFAULT_LANG
+    markup = types.InlineKeyboardMarkup(row_width=2)
+    row = ([extra] if extra else []) + [types.InlineKeyboardButton(tl(lang, 'back'), callback_data="profile_back")]
+    markup.add(*row)
+    return markup
+
+
+def lang_markup():
+    markup = types.InlineKeyboardMarkup(row_width=1)
+    for code in LANG_ORDER:
+        markup.add(types.InlineKeyboardButton(LANGS[code], callback_data=f"setlang_{code}"))
+    return markup

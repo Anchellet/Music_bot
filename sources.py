@@ -1,0 +1,222 @@
+"""Поиск и скачивание музыки: YouTube, YouTube Music, SoundCloud, ссылки."""
+import os
+import re
+import time
+from urllib.parse import quote
+from urllib.parse import urlparse
+
+import requests
+import yt_dlp
+
+from config import MAX_DURATION_SEC, SEARCH_TTL_SEC, UserError, search_ttl_cache
+from errors import report_error
+from texts import DEFAULT_LANG, tl
+
+
+yt_blocked_until = 0.0                 # YouTube временно не отдаёт треки -> идём в SoundCloud
+
+
+def ydl_base():
+    opts = {'quiet': True, 'no_warnings': True, 'noplaylist': True, 'socket_timeout': 20}
+    if os.path.exists('cookies.txt'):  # необязательно: куки YouTube
+        opts['cookiefile'] = 'cookies.txt'
+    return opts
+
+
+def yt_is_blocked():
+    return time.time() < yt_blocked_until
+
+
+def mark_yt_blocked(error):
+    """YouTube просит войти / ограничил IP хостинга: 10 минут работаем через SoundCloud."""
+    global yt_blocked_until
+    text = str(error)
+    if "Sign in" in text or "confirm you" in text or "HTTP Error 429" in text:
+        was_blocked = yt_is_blocked()
+        yt_blocked_until = time.time() + 600
+        if not was_blocked:
+            report_error("YouTube", RuntimeError("YouTube просит войти или ограничил IP хостинга. "
+                                                 "10 минут работаю через SoundCloud. Если повторяется, обнови cookies.txt"))
+
+
+YT_THUMB = "https://i.ytimg.com/vi/{}/hqdefault.jpg"
+
+
+def normalize_entry(raw, source):
+    video_id = raw.get('id')
+    if not video_id:
+        return None
+    if raw.get('is_live') or raw.get('live_status') in ('is_live', 'is_upcoming'):
+        return None
+    url = raw.get('url') or raw.get('webpage_url') or ''
+    if source == 'yt' and not url.startswith('http'):
+        url = f"https://www.youtube.com/watch?v={video_id}"
+    if not url.startswith('http'):
+        return None
+    if source == 'yt':
+        thumb = YT_THUMB.format(video_id)
+    else:
+        thumbs = raw.get('thumbnails') or []
+        thumb = raw.get('thumbnail') or (thumbs[-1].get('url') if thumbs else None)
+    return {
+        'key': f"{source}:{video_id}",
+        'source': source,
+        'url': url,
+        'title': raw.get('title') or 'Unknown',
+        'uploader': raw.get('uploader') or raw.get('channel') or 'Unknown',
+        'duration': raw.get('duration'),
+        'thumb': thumb,
+    }
+
+
+def flat_search(source, query):
+    """Источники: yt (YouTube), ytm (YouTube Music, там чаще точные студийные версии), sc (SoundCloud)."""
+    opts = {**ydl_base(), 'extract_flat': True, 'socket_timeout': 12}
+    if source == 'ytm':
+        target = "https://music.youtube.com/search?q=" + quote(query)
+        opts['playlistend'] = 6
+    else:
+        target = f"{'ytsearch6' if source == 'yt' else 'scsearch6'}:{query}"
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        result = ydl.extract_info(target, download=False)
+    source = 'yt' if source == 'ytm' else source
+    entries = []
+    for raw in (result or {}).get('entries') or []:
+        entry = normalize_entry(raw, source) if raw else None
+        if entry and (not entry['duration'] or entry['duration'] <= MAX_DURATION_SEC):
+            entries.append(entry)
+    return entries[:5]
+
+
+def search_tracks(query):
+    key = query.lower()
+    cached = search_ttl_cache.get(key)
+    if cached and time.time() - cached[0] < SEARCH_TTL_SEC:
+        return cached[1]
+    order = ('sc', 'yt') if yt_is_blocked() else ('yt', 'ytm', 'sc')
+    entries = []
+    errors = []
+    for source in order:
+        try:
+            entries = flat_search(source, query)
+        except Exception as e:
+            print(f"[ПОИСК {source}] {e}")
+            errors.append(f"{source}: {e}")
+            mark_yt_blocked(e)
+        if entries:
+            break
+    if not entries and len(errors) == len(order):
+        raise RuntimeError("Все источники поиска не отвечают: " + " | ".join(errors)[:300])
+    if entries:
+        if len(search_ttl_cache) > 200:
+            search_ttl_cache.clear()
+        search_ttl_cache[key] = (time.time(), entries)
+    return entries
+
+
+def download_audio(entry, work_dir, performer, title, hook):
+    """Пробует источники по очереди: прямая ссылка, затем поиск того же трека в SoundCloud."""
+    outtmpl = os.path.join(work_dir, 'audio.%(ext)s')
+    mp3_path = os.path.join(work_dir, 'audio.mp3')
+    expected = entry.get('duration')
+    base_opts = {
+        **ydl_base(),
+        'format': 'bestaudio[abr<=160]/bestaudio/best',   # лёгкий аудиопоток: меньше качать
+        'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '128'}],
+        'outtmpl': outtmpl,
+        'noprogress': True,
+        'progress_hooks': [hook],
+        'concurrent_fragment_downloads': 4,
+        'http_chunk_size': 10 * 1024 * 1024,
+        'retries': 3,
+        'fragment_retries': 3,
+        'max_filesize': 80 * 1024 * 1024,
+        'match_filter': yt_dlp.utils.match_filter_func(f"duration <=? {MAX_DURATION_SEC}"),
+    }
+
+    targets = []
+    if entry['source'] == 'yt':
+        if not yt_is_blocked():
+            targets.append(('yt', entry['url']))
+    else:
+        targets.append(('sc', entry['url']))
+    targets.append(('sc', f"scsearch1:{performer} {title}"))
+    if entry['source'] != 'yt' and not yt_is_blocked():
+        targets.append(('yt', f"ytsearch1:{performer} {title} audio"))   # если SoundCloud не отдал, ищем на YouTube
+
+    last_error = None
+    for source, target in targets:
+        try:
+            opts = dict(base_opts)
+            if source == 'sc':
+                opts.pop('cookiefile', None)
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(target, download=True)
+            if info and info.get('entries'):
+                info = next((item for item in info['entries'] if item), None)
+            if not info or not os.path.exists(mp3_path):
+                raise RuntimeError("источник ничего не отдал")
+            duration = info.get('duration')
+            if expected and duration and duration < expected * 0.5:
+                os.remove(mp3_path)
+                raise RuntimeError("получен только фрагмент трека")
+            return info, mp3_path
+        except Exception as e:
+            last_error = e
+            print(f"[ИСТОЧНИК {source}] {e}")
+            if source == 'yt':
+                mark_yt_blocked(e)
+    raise last_error or RuntimeError("не удалось скачать")
+
+
+LINK_RE = re.compile(r'https?://\S+')
+
+
+YT_HOSTS = ('youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be')
+
+
+SC_HOSTS = ('soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com')
+
+
+def youtube_oembed(url):
+    """Название и автор без yt-dlp: работает, даже когда YouTube блокирует хостинг."""
+    r = requests.get("https://www.youtube.com/oembed", params={'url': url, 'format': 'json'}, timeout=8)
+    if r.ok:
+        data = r.json()
+        return data.get('title'), data.get('author_name')
+    return None, None
+
+
+def entry_from_link(url, lang=DEFAULT_LANG):
+    host = (urlparse(url).hostname or '').lower()
+    if host.startswith('www.'):
+        host = host[4:]
+    is_yt = host in YT_HOSTS
+    is_sc = host in SC_HOSTS
+    if not (is_yt or is_sc):
+        raise UserError(tl(lang, 'link_bad'))
+    source = 'yt' if is_yt else 'sc'
+
+    try:
+        with yt_dlp.YoutubeDL({**ydl_base(), 'socket_timeout': 12}) as ydl:
+            info = ydl.extract_info(url, download=False)
+        if info and info.get('entries'):
+            info = next((item for item in info['entries'] if item), None)
+        if info:
+            entry = normalize_entry({**info, 'url': info.get('webpage_url') or url}, source)
+            if entry:
+                return entry
+            raise UserError(tl(lang, 'link_live'))
+    except UserError:
+        raise
+    except Exception as e:
+        print(f"[ССЫЛКА] {e}")
+        mark_yt_blocked(e)
+
+    if is_yt:  # запасной путь: достаём название через oEmbed
+        match = re.search(r'(?:v=|youtu\.be/|shorts/|embed/)([\w-]{11})', url)
+        title, author = youtube_oembed(url)
+        if match and title:
+            return {'key': f"yt:{match.group(1)}", 'source': 'yt', 'url': url, 'title': title,
+                    'uploader': author or 'Unknown', 'duration': None, 'thumb': YT_THUMB.format(match.group(1))}
+    raise UserError(tl(lang, 'link_unreadable'))
