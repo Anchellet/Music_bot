@@ -60,8 +60,9 @@ def playlist_view(user_id, pid, page=0):
         body = tl(lang, 'gpl_empty' if group else 'pl_view_empty')
     markup = types.InlineKeyboardMarkup()
     for i, t in enumerate(chunk):
-        markup.row(types.InlineKeyboardButton(f"▶️ {page * PLAYLIST_PAGE + i + 1}. {short(f'{t[3]} — {t[2]}', 26)}",
+        markup.row(types.InlineKeyboardButton(f"▶️ {page * PLAYLIST_PAGE + i + 1}. {short(f'{t[3]} — {t[2]}', 22)}",
                                               callback_data=f"pl_play_{pid}_{t[0]}"),
+                   types.InlineKeyboardButton("📨", switch_inline_query=f"t{t[0]}"),
                    types.InlineKeyboardButton("❌", callback_data=f"pl_rm_{pid}_{t[0]}"))
     if pages > 1:
         nav = []

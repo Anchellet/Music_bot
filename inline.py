@@ -1,9 +1,11 @@
 """Инлайн-режим (@бот название в любом чате)."""
+import re
 import threading
 
 from telebot import types
 
-from config import INLINE_RESULTS, bot, inline_entries
+from config import CAPTION, INLINE_RESULTS, bot, inline_entries
+from database import db, pl_row
 from downloads import inline_loading_markup, remember_inline_entry, run_inline_download, safe_edit_inline
 from helpers import clean_metadata, format_duration, h, short
 from sources import search_tracks
@@ -22,6 +24,23 @@ def build_inline_article(entry):
         except TypeError:  # старая версия библиотеки
             return types.InlineQueryResultArticle(**kwargs, thumb_url=entry['thumb'])
     return types.InlineQueryResultArticle(**kwargs)
+
+
+@bot.inline_handler(lambda query: re.fullmatch(r"t\d+", query.query.strip()) is not None)
+def share_playlist_track(inline_query):
+    """Кнопка «📨» в плейлисте: человек выбирает чат, и трек уходит туда от его имени."""
+    try:
+        track_id = int(inline_query.query.strip()[1:])
+        row = db("SELECT file_id, title, performer, playlist_id FROM playlist_tracks WHERE id = ?", (track_id,), "one")
+        pl = pl_row(row[3]) if row else None
+        # личный плейлист показываем только владельцу; трек из общего плейлиста группы может отправить любой участник
+        if not row or not pl or (pl['chat_id'] is None and pl['owner_id'] != inline_query.from_user.id):
+            bot.answer_inline_query(inline_query.id, [], cache_time=1, is_personal=True)
+            return
+        result = types.InlineQueryResultCachedAudio(id=f"pt{track_id}", audio_file_id=row[0], caption=CAPTION)
+        bot.answer_inline_query(inline_query.id, [result], cache_time=1, is_personal=True)
+    except Exception as e:
+        print(f"[ИНЛАЙН ОТПРАВКА ТРЕКА] {e}")
 
 
 @bot.inline_handler(lambda query: len(query.query.strip()) > 2)

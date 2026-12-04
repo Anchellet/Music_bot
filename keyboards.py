@@ -12,7 +12,7 @@ def get_main_menu(user_id=None):
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
     markup.add(types.KeyboardButton(tl(lang, 'm_search')), types.KeyboardButton(tl(lang, 'm_shazam')))
     markup.add(types.KeyboardButton(tl(lang, 'm_playlists')), types.KeyboardButton(tl(lang, 'm_suggest')))
-    markup.add(types.KeyboardButton(tl(lang, 'm_edit')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_quiz')), types.KeyboardButton(tl(lang, 'm_edit')))
     markup.add(types.KeyboardButton(tl(lang, 'm_profile')), types.KeyboardButton(tl(lang, 'm_top')))
     markup.add(types.KeyboardButton(tl(lang, 'm_help')))
     return markup

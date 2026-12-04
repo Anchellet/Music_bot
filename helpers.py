@@ -13,8 +13,6 @@ from io import BytesIO
 import requests
 from PIL import Image
 from PIL import ImageOps
-from PIL import Image
-from PIL import ImageOps
 from telebot import types
 
 from config import DOWNLOADS, FLOOD_GAP_SEC, LOG_FILE, LOG_MAX_BYTES, WAIT_TTL_SEC, bot, last_action, waiting

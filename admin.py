@@ -4,12 +4,13 @@ from io import BytesIO
 
 import telebot
 from telebot import types
-import telebot
 
 from config import ADMIN_ID, bot
 from database import bot_link, get_all_users, get_total_stats, make_ref_code, ref_summary, ref_users
+from backup import pending_restore, send_backup
 from errors import report_error
 from helpers import h, now_str, safe_edit
+from stats import send_stats
 
 
 def admin_text():
@@ -28,6 +29,8 @@ def admin_markup():
         types.InlineKeyboardButton("💾 База данных", callback_data="admin_backup"),
         types.InlineKeyboardButton("📄 Файл логов", callback_data="admin_logfile"),
         types.InlineKeyboardButton("🔗 Рекламные ссылки", callback_data="admin_links"),
+        types.InlineKeyboardButton("📈 Статистика", callback_data="admin_fullstats"),
+        types.InlineKeyboardButton("💾 Копия в чат + закреп", callback_data="admin_backupnow"),
     )
     return markup
 
@@ -49,6 +52,39 @@ def refs_text():
         lines.append(f"• <code>{h(code)}</code>: зашло <b>{total}</b> (новых {new or 0}, пользовались {active or 0})")
     lines.append("\nСписок людей: <code>/linkstats название</code>\nНовая ссылка: <code>/link название</code>")
     return "\n".join(lines)
+
+
+@bot.message_handler(commands=['stats'])
+def admin_stats_command(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    parts = (message.text or "").split()
+    days = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 14
+    send_stats(message.chat.id, max(1, min(days, 90)))
+
+
+@bot.message_handler(commands=['backup'])
+def admin_backup_command(message):
+    if message.from_user.id != ADMIN_ID:
+        return
+    send_backup("вручную")
+
+
+@bot.message_handler(commands=['restore'])
+def admin_restore_command(message):
+    """Ответь командой /restore на файл копии базы (musicbot_backup_….db.gz или .db)."""
+    if message.from_user.id != ADMIN_ID:
+        return
+    doc = message.reply_to_message.document if message.reply_to_message else None
+    if not doc:
+        bot.reply_to(message, "↩️ Ответь командой /restore на сообщение с файлом копии базы.")
+        return
+    pending_restore[ADMIN_ID] = (doc.file_id, doc.file_name or "файл")
+    markup = types.InlineKeyboardMarkup()
+    markup.row(types.InlineKeyboardButton("✅ Да, заменить", callback_data="rst_yes"),
+               types.InlineKeyboardButton("↩️ Отмена", callback_data="rst_no"))
+    bot.reply_to(message, f"♻️ Заменить текущую базу данными из «{h(doc.file_name or 'файла')}»?\n"
+                          "Текущая база перед этим сохранится отдельной копией.", reply_markup=markup)
 
 
 @bot.message_handler(commands=['link'])

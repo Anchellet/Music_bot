@@ -6,7 +6,6 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
 import telebot
-import telebot
 
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
@@ -36,7 +35,7 @@ LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 DOWNLOADS = "downloads"
 
 
-VERSION = "1.3"
+VERSION = "1.5"
 
 
 MAX_FILE_SIZE_MB = 49            # лимит Telegram для ботов - 50 МБ
@@ -76,6 +75,18 @@ MAX_PLAYLISTS = 20               # плейлистов у одного чело
 
 
 MAX_PLAYLIST_TRACKS = 100        # треков в одном плейлисте
+BACKUP_EVERY_HOURS = 24          # как часто бот присылает админу копию базы
+BACKUP_KEEP = 3                  # сколько копий хранить на диске
+BACKUP_DIR = os.path.join(DATA_DIR, "backups")
+PLAYLIST_CHUNK = 10              # треков за одно нажатие при скачивании плейлиста по ссылке
+PLAYLIST_FETCH_MAX = 100         # сколько треков плейлиста по ссылке показываем
+BULK_DAILY_LIMIT = 60            # треков в сутки через скачивание плейлистов по ссылке
+PREMIUM_EMOJI = True              # заменять эмодзи на премиум (работает, когда добавлены наборы через /emojipack)
+PREMIUM_EMOJI_BUTTONS = True      # ставить премиум-иконки на inline-кнопки
+QUIZ_ENABLED = True              # общий выключатель викторины для всего бота
+QUIZ_ROUND_SEC = 30              # время на ответ
+QUIZ_SERIES = 5                  # вопросов в игре в личном чате
+QUIZ_FREQUENCIES = (1, 3, 6, 12, 24)   # варианты частоты автовикторин, в часах
 
 
 PLAYLIST_PAGE = 8                # сколько треков показывать на странице плейлиста
@@ -138,3 +149,8 @@ inline_entries = OrderedDict()         # id инлайн-результата ->
 
 class UserError(Exception):
     """Ошибка с готовым текстом для пользователя."""
+
+
+quiz_rounds = {}        # id раунда -> состояние
+quiz_active = {}        # chat_id -> id идущего раунда
+bulk_jobs = {}          # user_id -> состояние скачивания плейлиста

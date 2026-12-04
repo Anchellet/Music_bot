@@ -121,6 +121,21 @@ def init_db():
     # журнал поисковых запросов: на нём строятся предложения «что послушать»
     db("CREATE TABLE IF NOT EXISTS search_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, query TEXT, ts TEXT)")
     db("CREATE INDEX IF NOT EXISTS idx_search_user ON search_log(user_id)")
+    # статистика, чаты, викторина
+    db("CREATE TABLE IF NOT EXISTS daily_activity (day TEXT, user_id INTEGER, PRIMARY KEY (day, user_id))")
+    db("CREATE TABLE IF NOT EXISTS errors_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, place TEXT, message TEXT)")
+    db("CREATE INDEX IF NOT EXISTS idx_errors_ts ON errors_log(ts)")
+    db("""CREATE TABLE IF NOT EXISTS chats (
+            chat_id INTEGER PRIMARY KEY, title TEXT, chat_type TEXT, first_seen TEXT, last_seen TEXT)""")
+    db("""CREATE TABLE IF NOT EXISTS chat_settings (
+            chat_id INTEGER PRIMARY KEY, quiz_enabled INTEGER DEFAULT 0, quiz_every INTEGER DEFAULT 6,
+            quiz_next REAL DEFAULT 0, lang TEXT, fails INTEGER DEFAULT 0)""")
+    # премиум-эмодзи: карта «обычное -> премиум» и общие настройки
+    db("CREATE TABLE IF NOT EXISTS emoji_map (emoji TEXT PRIMARY KEY, custom_id TEXT, pack TEXT)")
+    db("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)")
+    db("""CREATE TABLE IF NOT EXISTS quiz_scores (
+            chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER DEFAULT 0, wins INTEGER DEFAULT 0,
+            PRIMARY KEY (chat_id, user_id))""")
 
 
 def add_user(user_id, username, lang_code=None):
@@ -129,6 +144,83 @@ def add_user(user_id, username, lang_code=None):
        "ON CONFLICT(user_id) DO UPDATE SET username = excluded.username", (user_id, username, date))
     if lang_code is not None:
         ensure_lang(user_id, lang_code)
+    touch_activity(user_id)
+
+
+_active_today = {'day': None, 'ids': set()}
+
+
+def touch_activity(user_id):
+    """Помечает, что человек сегодня что-то делал (для статистики активных)."""
+    day = datetime.datetime.now().strftime("%Y-%m-%d")
+    if _active_today['day'] != day:
+        _active_today['day'], _active_today['ids'] = day, set()
+    if user_id in _active_today['ids']:
+        return
+    _active_today['ids'].add(user_id)
+    db("INSERT OR IGNORE INTO daily_activity (day, user_id) VALUES (?, ?)", (day, user_id))
+
+
+def log_error(place, message):
+    db("INSERT INTO errors_log (ts, place, message) VALUES (?, ?, ?)", (now_str(), place[:80], message[:300]))
+    db("DELETE FROM errors_log WHERE id NOT IN (SELECT id FROM errors_log ORDER BY id DESC LIMIT 500)")
+
+
+def touch_chat(chat):
+    """Запоминает группу, где бот что-то делал (для статистики и викторин)."""
+    if chat is None or getattr(chat, 'type', 'private') == 'private':
+        return
+    db("INSERT INTO chats (chat_id, title, chat_type, first_seen, last_seen) VALUES (?, ?, ?, ?, ?) "
+       "ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title, last_seen = excluded.last_seen",
+       (chat.id, (getattr(chat, 'title', None) or '')[:100], chat.type, now_str(), now_str()))
+
+
+def get_chat_settings(chat_id):
+    row = db("SELECT quiz_enabled, quiz_every, quiz_next, lang, fails FROM chat_settings WHERE chat_id = ?", (chat_id,), "one")
+    if not row:
+        return {'quiz_enabled': 0, 'quiz_every': 6, 'quiz_next': 0.0, 'lang': None, 'fails': 0}
+    return {'quiz_enabled': row[0], 'quiz_every': row[1], 'quiz_next': row[2], 'lang': row[3], 'fails': row[4]}
+
+
+def set_chat_settings(chat_id, **values):
+    db("INSERT OR IGNORE INTO chat_settings (chat_id) VALUES (?)", (chat_id,))
+    for key, value in values.items():
+        assert key in ('quiz_enabled', 'quiz_every', 'quiz_next', 'lang', 'fails')
+        db(f"UPDATE chat_settings SET {key} = ? WHERE chat_id = ?", (value, chat_id))
+
+
+def add_quiz_points(chat_id, user_id, name, points, win=1):
+    db("INSERT INTO quiz_scores (chat_id, user_id, name, points, wins) VALUES (?, ?, ?, ?, ?) "
+       "ON CONFLICT(chat_id, user_id) DO UPDATE SET points = points + excluded.points, wins = wins + excluded.wins, "
+       "name = excluded.name", (chat_id, user_id, (name or '')[:40], points, win))
+
+
+def quiz_top(chat_id=None, limit=10):
+    """Рейтинг: по одному чату или (chat_id=None) по всем чатам вместе."""
+    if chat_id is None:
+        return db("SELECT user_id, MAX(name), SUM(points), SUM(wins) FROM quiz_scores GROUP BY user_id "
+                  "ORDER BY SUM(points) DESC LIMIT ?", (limit,), "all")
+    return db("SELECT user_id, name, points, wins FROM quiz_scores WHERE chat_id = ? ORDER BY points DESC LIMIT ?",
+              (chat_id, limit), "all")
+
+
+def get_kv(key, default=None):
+    row = db("SELECT value FROM kv WHERE key = ?", (key,), "one")
+    return row[0] if row else default
+
+
+def set_kv(key, value):
+    db("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, str(value)))
+
+
+def get_counter(user_id, key):
+    row = db("SELECT value FROM counters WHERE user_id = ? AND key = ?", (user_id, key), "one")
+    return row[0] if row else 0
+
+
+def add_counter(user_id, key, amount=1):
+    db("INSERT INTO counters (user_id, key, value) VALUES (?, ?, ?) "
+       "ON CONFLICT(user_id, key) DO UPDATE SET value = value + excluded.value", (user_id, key, amount))
 
 
 def get_all_users():

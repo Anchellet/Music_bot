@@ -57,9 +57,12 @@ _T = {
         "💡 <b>Предложения.</b> Подборка по твоим прошлым поискам.\n"
         "🔔 <b>Новинки.</b> В карточке исполнителя нажми «Следить за новинками».\n"
         "🏆 <b>Достижения</b> и 🌐 <b>язык</b>: в профиле или командой /lang.\n"
+        "🎮 <b>Викторина.</b> Меню «Викторина» или /quiz: угадай песню по отрывку.\n"
+        "📃 <b>Плейлист по ссылке.</b> Пришли ссылку на плейлист YouTube или SoundCloud, скачаю по частям.\n"
+        "📨 В плейлисте у каждого трека есть кнопка «отправить другу».\n"
         "⚡ <b>Инлайн.</b> В любом чате набери {bot} и название.\n\n"
         "👥 <b>В группах:</b>\n/song название: найти трек\n/playlist: общий плейлист группы\n"
-        "/add: ответом на аудио, чтобы добавить его в общий плейлист\n/artist имя: об исполнителе\n\n"
+        "/add: ответом на аудио, чтобы добавить его в общий плейлист\n/artist имя: об исполнителе\n/quiz: викторина, /quizsettings: её настройки (для админов)\n\n"
         "✖️ /cancel отменяет текущее действие.",
         "💡 <b>How to use me</b>\n\n"
         "🔎 <b>Search.</b> Type a track name or «artist + title».\n"
@@ -71,9 +74,12 @@ _T = {
         "💡 <b>Suggestions.</b> Picks based on your past searches.\n"
         "🔔 <b>New releases.</b> On an artist card tap «Follow new releases».\n"
         "🏆 <b>Achievements</b> and 🌐 <b>language</b>: in your profile or with /lang.\n"
+        "🎮 <b>Quiz.</b> The «Quiz» menu item or /quiz: guess a song from a clip.\n"
+        "📃 <b>Playlist by link.</b> Send a YouTube or SoundCloud playlist link and I'll download it in parts.\n"
+        "📨 Every track in a playlist has a «send to a friend» button.\n"
         "⚡ <b>Inline.</b> In any chat type {bot} and a song name.\n\n"
         "👥 <b>In groups:</b>\n/song name: find a track\n/playlist: the group's shared playlist\n"
-        "/add: reply to an audio to add it to the shared playlist\n/artist name: artist info\n\n"
+        "/add: reply to an audio to add it to the shared playlist\n/artist name: artist info\n/quiz: a quiz round, /quizsettings: its settings (admins)\n\n"
         "✖️ /cancel cancels the current action.",
         "💡 <b>Як мною користуватися</b>\n\n"
         "🔎 <b>Пошук.</b> Напиши назву треку або «автор + назва».\n"
@@ -85,9 +91,12 @@ _T = {
         "💡 <b>Пропозиції.</b> Добірка за твоїми минулими пошуками.\n"
         "🔔 <b>Новинки.</b> У картці виконавця натисни «Стежити за новинками».\n"
         "🏆 <b>Досягнення</b> та 🌐 <b>мова</b>: у профілі або командою /lang.\n"
+        "🎮 <b>Вікторина.</b> Пункт меню «Вікторина» або /quiz: вгадай пісню за уривком.\n"
+        "📃 <b>Плейлист за посиланням.</b> Надішли посилання на плейлист YouTube або SoundCloud, завантажу частинами.\n"
+        "📨 У плейлисті біля кожного треку є кнопка «надіслати другу».\n"
         "⚡ <b>Інлайн.</b> У будь-якому чаті набери {bot} і назву.\n\n"
         "👥 <b>У групах:</b>\n/song назва: знайти трек\n/playlist: спільний плейлист групи\n"
-        "/add: відповіддю на аудіо, щоб додати його до спільного плейлиста\n/artist ім'я: про виконавця\n\n"
+        "/add: відповіддю на аудіо, щоб додати його до спільного плейлиста\n/artist ім'я: про виконавця\n/quiz: вікторина, /quizsettings: її налаштування (для адмінів)\n\n"
         "✖️ /cancel скасовує поточну дію."),
 
     # --- общие сообщения ---
@@ -388,13 +397,92 @@ _T = {
                 "📎 Only mp3 and m4a are supported. Send a suitable file or tap /cancel.",
                 "📎 Підтримуються mp3 і m4a. Надішли підходящий файл або натисни /cancel."),
     'friend': ("друг", "friend", "друже"),
+    # --- меню и достижения за викторину ---
+    'm_quiz': ("🎮 Викторина", "🎮 Quiz", "🎮 Вікторина"),
+    'a_quiz5': ("Знаток", "Connoisseur", "Знавець"),
+    'a_quiz25': ("Музыкальный эксперт", "Music expert", "Музичний експерт"),
+    'd_quiz': ("угадать песен в викторине: {n}", "guess songs in the quiz: {n}", "вгадати пісень у вікторині: {n}"),
+
+    # --- плейлист по ссылке ---
+    'bk_reading': ("📃 Читаю плейлист…", "📃 Reading the playlist…", "📃 Читаю плейлист…"),
+    'bk_more': (" (показываю первые {shown})", " (showing the first {shown})", " (показую перші {shown})"),
+    'bk_info': ("📃 <b>{title}</b>\nТреков: <b>{n}</b>{more}\n\nВыбери часть, я скачаю её по порядку (по {chunk} за раз). "
+                "Остановить можно кнопкой.\nЛимит на сегодня: осталось {left} из {limit} треков.",
+                "📃 <b>{title}</b>\nTracks: <b>{n}</b>{more}\n\nPick a part and I'll download it in order ({chunk} at a time). "
+                "You can stop it with a button.\nToday's limit: {left} of {limit} tracks left.",
+                "📃 <b>{title}</b>\nТреків: <b>{n}</b>{more}\n\nОбери частину, я завантажу її по черзі (по {chunk} за раз). "
+                "Зупинити можна кнопкою.\nЛіміт на сьогодні: залишилось {left} з {limit} треків."),
+    'bk_progress': ("⏬ <b>{title}</b>\nСкачиваю {i} из {n}…\n🎵 {track}", "⏬ <b>{title}</b>\nDownloading {i} of {n}…\n🎵 {track}",
+                    "⏬ <b>{title}</b>\nЗавантажую {i} з {n}…\n🎵 {track}"),
+    'bk_done': ("✅ Готово! Отправлено {ok} из {n}.\nМожно выбрать следующую часть:", "✅ Done! Sent {ok} of {n}.\nYou can pick the next part:",
+                "✅ Готово! Надіслано {ok} з {n}.\nМожна обрати наступну частину:"),
+    'bk_stopped': ("🛑 Остановлено. Отправлено {ok} из {n}.\nМожно выбрать другую часть:", "🛑 Stopped. Sent {ok} of {n}.\nYou can pick another part:",
+                   "🛑 Зупинено. Надіслано {ok} з {n}.\nМожна обрати іншу частину:"),
+    'bk_stop': ("🛑 Остановить", "🛑 Stop", "🛑 Зупинити"),
+    'bk_limit': ("📦 Дневной лимит скачивания плейлистов: {limit} треков. Осталось {left}. Попробуй завтра.",
+                 "📦 Daily playlist download limit: {limit} tracks. {left} left. Try again tomorrow.",
+                 "📦 Денний ліміт завантаження плейлистів: {limit} треків. Залишилось {left}. Спробуй завтра."),
+    'bk_running': ("⏳ Плейлист уже скачивается. Дождись конца или нажми «Остановить».",
+                   "⏳ A playlist is already downloading. Wait for it to finish or tap «Stop».",
+                   "⏳ Плейлист уже завантажується. Дочекайся кінця або натисни «Зупинити»."),
+    'bk_private_only': ("📃 Плейлисты по ссылке скачиваю только в личных сообщениях.", "📃 I download playlists from links only in private messages.",
+                        "📃 Плейлисти за посиланням завантажую лише в особистих повідомленнях."),
+    'bk_empty': ("😕 В плейлисте не нашлось треков, которые я могу скачать.", "😕 No downloadable tracks found in the playlist.",
+                 "😕 У плейлисті не знайшлося треків, які я можу завантажити."),
+    'bk_expired': ("⌛ Список устарел. Пришли ссылку на плейлист ещё раз.", "⌛ This list has expired. Send the playlist link again.",
+                   "⌛ Список застарів. Надішли посилання на плейлист ще раз."),
+
+    # --- викторина ---
+    'qz_question': ("🎮 <b>Угадай песню!</b>\nВремя: {sec} сек. Выбери вариант 👇", "🎮 <b>Guess the song!</b>\nTime: {sec} sec. Pick an option 👇",
+                    "🎮 <b>Вгадай пісню!</b>\nЧас: {sec} сек. Обери варіант 👇"),
+    'qz_question_series': ("🎮 <b>Вопрос {n} из {total}</b>\nВремя: {sec} сек. Выбери вариант 👇", "🎮 <b>Question {n} of {total}</b>\nTime: {sec} sec. Pick an option 👇",
+                           "🎮 <b>Питання {n} з {total}</b>\nЧас: {sec} сек. Обери варіант 👇"),
+    'qz_correct_popup': ("✅ Верно!", "✅ Correct!", "✅ Вірно!"),
+    'qz_wrong_popup': ("❌ Не то. Ждём других!", "❌ Not it. Waiting for others!", "❌ Не те. Чекаємо на інших!"),
+    'qz_already': ("Ты уже отвечал в этом раунде", "You already answered in this round", "Ти вже відповідав у цьому раунді"),
+    'qz_over': ("Раунд уже закончился", "This round is already over", "Раунд уже закінчився"),
+    'qz_win': ("✅ <b>{name}</b> угадал(а) и получает +{pts}!\n🎵 {answer}", "✅ <b>{name}</b> got it and earns +{pts}!\n🎵 {answer}",
+               "✅ <b>{name}</b> вгадав(ла) і отримує +{pts}!\n🎵 {answer}"),
+    'qz_timeout': ("⏰ Время вышло, никто не угадал.\n🎵 Это была песня: {answer}", "⏰ Time's up, nobody guessed.\n🎵 The song was: {answer}",
+                   "⏰ Час вийшов, ніхто не вгадав.\n🎵 Це була пісня: {answer}"),
+    'qz_wrong_private': ("❌ Не угадал.\n🎵 Правильный ответ: {answer}", "❌ Wrong.\n🎵 The right answer: {answer}",
+                         "❌ Не вгадав.\n🎵 Правильна відповідь: {answer}"),
+    'qz_right_private': ("✅ Верно!\n🎵 {answer}", "✅ Correct!\n🎵 {answer}", "✅ Вірно!\n🎵 {answer}"),
+    'qz_download': ("⬇️ Скачать этот трек", "⬇️ Download this track", "⬇️ Завантажити цей трек"),
+    'qz_final': ("🏁 <b>Игра окончена!</b>\nПравильных ответов: <b>{score} из {total}</b>", "🏁 <b>Game over!</b>\nCorrect answers: <b>{score} of {total}</b>",
+                 "🏁 <b>Гру закінчено!</b>\nПравильних відповідей: <b>{score} з {total}</b>"),
+    'qz_panel': ("🎮 <b>Викторина</b>\n\nУгадывай известные песни по 30-секундным отрывкам.\n\n{status}\n\nЧастота автовикторин:",
+                 "🎮 <b>Music quiz</b>\n\nGuess well-known songs from 30-second clips.\n\n{status}\n\nAuto-quiz frequency:",
+                 "🎮 <b>Музична вікторина</b>\n\nВгадуй відомі пісні за 30-секундними уривками.\n\n{status}\n\nЧастота автовікторин:"),
+    'qz_status_on': ("🔔 Автовикторины: <b>включены</b>, {freq}", "🔔 Auto-quizzes: <b>on</b>, {freq}", "🔔 Автовікторини: <b>увімкнені</b>, {freq}"),
+    'qz_status_off': ("🔕 Автовикторины: <b>выключены</b>", "🔕 Auto-quizzes: <b>off</b>", "🔕 Автовікторини: <b>вимкнені</b>"),
+    'qz_freq_text': ("раз в {n} ч", "every {n} h", "раз на {n} год"),
+    'qz_hours': ("{n} ч", "{n} h", "{n} год"),
+    'qz_btn_play': ("▶️ Играть", "▶️ Play", "▶️ Грати"),
+    'qz_btn_auto_on': ("🔕 Выключить автовикторины", "🔕 Turn auto-quizzes off", "🔕 Вимкнути автовікторини"),
+    'qz_btn_auto_off': ("🔔 Включить автовикторины", "🔔 Turn auto-quizzes on", "🔔 Увімкнути автовікторини"),
+    'qz_btn_top': ("🏆 Рейтинг", "🏆 Leaderboard", "🏆 Рейтинг"),
+    'qz_only_admins': ("🔒 Менять настройки викторины могут только админы группы.", "🔒 Only group admins can change quiz settings.",
+                       "🔒 Змінювати налаштування вікторини можуть лише адміни групи."),
+    'qz_active': ("🎮 Раунд уже идёт, ответь на него.", "🎮 A round is already running, answer it.", "🎮 Раунд уже триває, дай відповідь на нього."),
+    'qz_fail': ("😕 Не получилось подготовить вопрос (сервис с музыкой не отвечает). Попробуй позже.",
+                "😕 Couldn't prepare a question (the music service isn't responding). Try again later.",
+                "😕 Не вдалося підготувати питання (музичний сервіс не відповідає). Спробуй пізніше."),
+    'qz_disabled': ("🎮 Викторина сейчас отключена администратором бота.", "🎮 The quiz is currently turned off by the bot admin.",
+                    "🎮 Вікторину зараз вимкнено адміністратором бота."),
+    'qz_cooldown': ("⏳ Следующий раунд можно начать через {sec} сек.", "⏳ The next round can start in {sec} sec.",
+                    "⏳ Наступний раунд можна розпочати за {sec} сек."),
+    'qz_top_title': ("🏆 <b>Рейтинг викторины</b>", "🏆 <b>Quiz leaderboard</b>", "🏆 <b>Рейтинг вікторини</b>"),
+    'qz_top_empty': ("Пока никто не играл. Начни: /quiz", "Nobody has played yet. Start with /quiz", "Поки ніхто не грав. Почни: /quiz"),
+    'qz_you': ("Твой результат: {points} очков, угадано {wins}", "Your result: {points} points, {wins} guessed", "Твій результат: {points} балів, вгадано {wins}"),
+    'qz_player': ("Игрок", "Player", "Гравець"),
 }
 
 
 TEXTS = {code: {key: values[i] for key, values in _T.items()} for i, code in enumerate(LANG_ORDER)}
 
 
-MENU_KEYS = ('m_search', 'm_shazam', 'm_edit', 'm_playlists', 'm_suggest', 'm_profile', 'm_top', 'm_help')
+MENU_KEYS = ('m_search', 'm_shazam', 'm_edit', 'm_playlists', 'm_suggest', 'm_quiz', 'm_profile', 'm_top', 'm_help')
 
 
 # любая кнопка меню на любом языке -> действие
@@ -418,6 +506,9 @@ COMMAND_TEXTS = {
         ("add", "Добавить трек в плейлист группы (ответом на аудио)"),
         ("suggest", "Что послушать: подборка для тебя"),
         ("achievements", "Мои достижения"),
+        ("quiz", "Музыкальная викторина"),
+        ("quizsettings", "Настройки викторины"),
+        ("quiztop", "Рейтинг викторины"),
         ("cancel", "Отменить действие"),
     ],
     'en': [
@@ -430,6 +521,9 @@ COMMAND_TEXTS = {
         ("add", "Add a track to the group playlist (reply to audio)"),
         ("suggest", "What to listen to: picks for you"),
         ("achievements", "My achievements"),
+        ("quiz", "Music quiz"),
+        ("quizsettings", "Quiz settings"),
+        ("quiztop", "Quiz leaderboard"),
         ("cancel", "Cancel the action"),
     ],
     'uk': [
@@ -442,6 +536,9 @@ COMMAND_TEXTS = {
         ("add", "Додати трек до плейлиста групи (відповіддю на аудіо)"),
         ("suggest", "Що послухати: добірка для тебе"),
         ("achievements", "Мої досягнення"),
+        ("quiz", "Музична вікторина"),
+        ("quizsettings", "Налаштування вікторини"),
+        ("quiztop", "Рейтинг вікторини"),
         ("cancel", "Скасувати дію"),
     ],
 }

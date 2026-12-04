@@ -4,6 +4,7 @@ import time
 import traceback
 
 from config import ADMIN_ID, NOTIFY_ADMIN_ERRORS, VERSION, bot
+from database import log_error
 from helpers import h
 
 
@@ -22,7 +23,13 @@ def report_error(where, exc, ctx=""):
     """Присылает админу описание ошибки. Одинаковые ошибки не чаще раза в 10 минут."""
     try:
         text = str(exc)
-        if not NOTIFY_ADMIN_ERRORS or any(part in text for part in IGNORED_ERRORS):
+        if any(part in text for part in IGNORED_ERRORS):
+            return
+        try:
+            log_error(where, f"{type(exc).__name__}: {text}")
+        except Exception as e:
+            print(f"[ЖУРНАЛ ОШИБОК] {e}")
+        if not NOTIFY_ADMIN_ERRORS:
             return
         key = f"{where}|{type(exc).__name__}|{text[:100]}"
         now = time.time()

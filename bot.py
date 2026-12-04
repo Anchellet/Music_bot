@@ -7,15 +7,20 @@ import time
 from telebot import types
 
 from artists import release_watcher
+from backup import auto_restore_if_empty, backup_scheduler
 from config import ADMIN_ID, BOT_USERNAME, DOWNLOADS, SEARCH_TTL_SEC, SET_PROFILE_TEXTS, VERSION, WAIT_TTL_SEC, bot, last_action, search_ttl_cache, user_search_cache, waiting
 from database import init_db
 from errors import AdminExceptionHandler
 from helpers import clear_old_files
+from premium_emoji import install_premium_emoji
+from quiz import quiz_scheduler
 
 # Обработчики регистрируются при импорте модулей. Порядок важен:
 # сначала команды, затем общий обработчик текста, затем остальное.
 import commands  # noqa: F401
 import admin  # noqa: F401
+import quiz  # noqa: F401
+import premium_emoji  # noqa: F401
 import messages  # noqa: F401
 import callbacks  # noqa: F401
 import media  # noqa: F401
@@ -66,9 +71,13 @@ def setup_bot_profile():
 
 if __name__ == '__main__':
     clear_old_files()
+    auto_restore_if_empty()          # если база пустая (например, после деплоя без диска), берём закреплённую копию
     init_db()
+    install_premium_emoji()          # замена эмодзи на премиум во всех исходящих сообщениях (если добавлены наборы)
     threading.Thread(target=janitor, daemon=True).start()
     threading.Thread(target=release_watcher, daemon=True).start()
+    threading.Thread(target=backup_scheduler, daemon=True).start()
+    threading.Thread(target=quiz_scheduler, daemon=True).start()
     bot.exception_handler = AdminExceptionHandler()
     if SET_PROFILE_TEXTS:
         setup_bot_profile()

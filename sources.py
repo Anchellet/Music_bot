@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 import requests
 import yt_dlp
 
-from config import MAX_DURATION_SEC, SEARCH_TTL_SEC, UserError, search_ttl_cache
+from config import MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
 from errors import report_error
 from texts import DEFAULT_LANG, tl
 
@@ -220,3 +220,35 @@ def entry_from_link(url, lang=DEFAULT_LANG):
             return {'key': f"yt:{match.group(1)}", 'source': 'yt', 'url': url, 'title': title,
                     'uploader': author or 'Unknown', 'duration': None, 'thumb': YT_THUMB.format(match.group(1))}
     raise UserError(tl(lang, 'link_unreadable'))
+
+
+def is_playlist_url(url):
+    """Ссылка именно на плейлист (а не на одно видео из плейлиста)."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or '').lower().removeprefix('www.')
+    if host in YT_HOSTS:
+        return parsed.path.rstrip('/') == '/playlist' and 'list=' in (parsed.query or '')
+    if host in SC_HOSTS:
+        return '/sets/' in parsed.path
+    return False
+
+
+def playlist_from_link(url, lang=DEFAULT_LANG, limit=PLAYLIST_FETCH_MAX):
+    """(название, список записей, всего в плейлисте). Удалённые и закрытые видео пропускаем."""
+    host = (urlparse(url).hostname or '').lower().removeprefix('www.')
+    source = 'yt' if host in YT_HOSTS else 'sc'
+    try:
+        opts = {**ydl_base(), 'noplaylist': False, 'extract_flat': 'in_playlist', 'playlistend': limit, 'socket_timeout': 20}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as e:
+        print(f"[ПЛЕЙЛИСТ] {e}")
+        mark_yt_blocked(e)
+        raise UserError(tl(lang, 'link_unreadable'))
+    entries = []
+    for raw in (info or {}).get('entries') or []:
+        entry = normalize_entry(raw, source) if raw else None
+        if entry and entry['title'] not in ('[Private video]', '[Deleted video]'):
+            entries.append(entry)
+    total = (info or {}).get('playlist_count') or len(entries)
+    return ((info or {}).get('title') or 'Playlist'), entries, max(total, len(entries))

@@ -5,8 +5,8 @@ import threading
 from achievements import achievements_view
 from artists import show_artist
 from config import BOT_USERNAME, VERSION, admin_states, bot, waiting
-from database import REF_CODE_RE, add_track_to_playlist, add_user, db, get_lang, group_playlist, record_ref, tr
-from downloads import handle_link
+from database import REF_CODE_RE, add_track_to_playlist, add_user, db, get_lang, group_playlist, record_ref, touch_chat, tr
+from bulk import handle_any_link
 from helpers import h, too_fast
 from keyboards import get_main_menu, lang_markup
 from playlists import add_track_result_text, playlist_view, playlists_view
@@ -90,6 +90,7 @@ def playlist_command(message):
     if user is None or not addressed_to_me(message):
         return
     add_user(user.id, user.username, user.language_code)
+    touch_chat(message.chat)
     if message.chat.type == 'private':
         text, markup = playlists_view(user.id)
     else:
@@ -147,6 +148,7 @@ def song_command(message):
         return   # команда адресована другому боту
     user = message.from_user
     add_user(user.id, user.username, user.language_code)
+    touch_chat(message.chat)
     lang = get_lang(user.id)
     query = parts[1].strip() if len(parts) > 1 else ""
     if not query and message.reply_to_message:      # /song в ответ на сообщение с названием
@@ -159,6 +161,6 @@ def song_command(message):
         return
     match = LINK_RE.search(query)
     if match:
-        handle_link(message, match.group(0))
+        handle_any_link(message, match.group(0))
         return
     search_music(message, query[:150], search_type="Команда /song")

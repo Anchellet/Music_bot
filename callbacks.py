@@ -7,6 +7,8 @@ from telebot import types
 
 from achievements import achievements_view, bump, check_achievements
 from admin import admin_markup, admin_text, refs_text
+from backup import handle_restore_callback, send_backup
+from bulk import handle_bulk_callback
 from artists import pick_cache, show_artist, subs_view, toggle_subscription
 from config import ADMIN_ID, CAPTION, LOG_FILE, admin_states, bot, user_search_cache, waiting
 from database import add_to_favorites, add_track_to_playlist, backup_db_copy, clear_favorites, db, get_favorites, get_history, get_lang, group_playlist, pl_row, set_lang, user_playlists
@@ -19,6 +21,8 @@ from playlists import add_track_result_text, create_and_add, pl_can_remove, pl_c
 from search import generate_search_message, search_music
 from suggestions import send_suggestions
 from texts import DEFAULT_LANG, TEXTS, tl
+from quiz import handle_quiz_callback
+from stats import handle_stats_callback, send_stats
 from tracks import get_track, register_track
 
 
@@ -205,6 +209,14 @@ def send_lyrics(chat_id, reply_to_message, data, user_id=None):
 
 @bot.callback_query_handler(func=lambda call: True)
 def callback_inline(call):
+    if call.data and call.data.startswith(("qz_", "qzdl_", "qs_")):
+        # викторина сама отвечает на нажатие, чтобы показать подсказку («Верно!», «Не то»)
+        try:
+            handle_quiz_callback(call, call.data)
+        except Exception as e:
+            print(f"[ВИКТОРИНА КНОПКА] {e}")
+            report_error("Викторина: кнопка", e, user_ctx(call.from_user))
+        return
     if call.data == "inline_wait":
         try:
             bot.answer_callback_query(call.id, "⏳ Трек загружается, подожди немного")
@@ -224,6 +236,10 @@ def callback_inline(call):
     lang = get_lang(user_id)
 
     try:
+        # --- плейлист по ссылке, статистика, восстановление базы ---
+        if handle_bulk_callback(call, data) or handle_stats_callback(call, data) or handle_restore_callback(call, data):
+            return
+
         # --- плейлисты, исполнители, подписки, подборки, достижения, язык ---
         if not data.startswith("admin_") and handle_feature_callback(call, data):
             return
@@ -239,6 +255,10 @@ def callback_inline(call):
                 safe_edit(admin_text(), chat_id, message_id, admin_markup())
             elif data == "admin_links":
                 bot.send_message(chat_id, refs_text(), parse_mode='HTML')
+            elif data == "admin_fullstats":
+                send_stats(chat_id, 14)
+            elif data == "admin_backupnow":
+                threading.Thread(target=send_backup, args=("вручную",), daemon=True).start()
             elif data == "admin_logs":
                 lines = tail_log(15)
                 body = "\n".join(lines) if lines else "Пока пусто."

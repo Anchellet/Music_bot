@@ -8,11 +8,12 @@ from admin import do_broadcast
 from commands import send_help
 from config import ADMIN_ID, UserError, admin_states, bot, waiting
 from database import add_user, get_global_top, get_lang
-from downloads import handle_link
+from bulk import handle_any_link
 from errors import report_error, user_ctx
 from helpers import get_waiting, h, safe_edit, short, too_fast, write_log
 from keyboards import profile_view
 from playlists import create_and_add, playlists_view
+from quiz import show_panel
 from search import search_music
 from sources import LINK_RE
 from suggestions import send_suggestions
@@ -54,6 +55,9 @@ def handle_text(message):
         return
     if action == 'm_suggest':
         threading.Thread(target=send_suggestions, args=(message.chat.id, user), daemon=True).start()
+        return
+    if action == 'm_quiz':
+        show_panel(message.chat.id, user)
         return
     if action == 'm_profile':
         profile_text, markup = profile_view(user_id)
@@ -120,7 +124,7 @@ def handle_text(message):
 
     match = LINK_RE.search(text)
     if match:
-        handle_link(message, match.group(0))
+        handle_any_link(message, match.group(0))
         return
 
     search_music(message, text[:150], search_type="Текст")
