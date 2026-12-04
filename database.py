@@ -133,6 +133,7 @@ def init_db():
     # премиум-эмодзи: карта «обычное -> премиум» и общие настройки
     db("CREATE TABLE IF NOT EXISTS emoji_map (emoji TEXT PRIMARY KEY, custom_id TEXT, pack TEXT)")
     db("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)")
+    db("CREATE TABLE IF NOT EXISTS emoji_alts (emoji TEXT, custom_id TEXT, pack TEXT, ord INTEGER, PRIMARY KEY (emoji, custom_id))")
     db("""CREATE TABLE IF NOT EXISTS quiz_scores (
             chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER DEFAULT 0, wins INTEGER DEFAULT 0,
             PRIMARY KEY (chat_id, user_id))""")
