@@ -19,7 +19,7 @@ def make_backup_file():
     """Делает сжатую копию базы в папке бэкапов и удаляет старые. Возвращает путь."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
     raw = backup_db_copy()
-    name = f"{BACKUP_PREFIX}{time.strftime('%Y%m%d_%H%M')}.db.gz"
+    name = f"{BACKUP_PREFIX}{time.strftime('%Y%m%d_%H%M%S')}.db.gz"      # с секундами: два запуска подряд не затирают файл друг друга
     path = os.path.join(BACKUP_DIR, name)
     with open(raw, "rb") as src, gzip.open(path, "wb", compresslevel=6) as dst:
         shutil.copyfileobj(src, dst)
@@ -43,8 +43,15 @@ def send_backup(note="по расписанию"):
     caption = (f"💾 Копия базы v{VERSION} ({note}, {size_mb:.1f} МБ).\n"
                + ("⚠️ База пустая, поэтому копия НЕ закреплена: прежний закреп остаётся." if empty
                   else "Закреплена: по ней бот восстановится сам, если база пропадёт."))
-    with open(path, "rb") as f:
-        sent = bot.send_document(ADMIN_ID, f, caption=caption, visible_file_name=os.path.basename(path))
+    try:
+        with open(path, "rb") as f:
+            sent = bot.send_document(ADMIN_ID, f, caption=caption, visible_file_name=os.path.basename(path))
+    except Exception:
+        try:
+            os.remove(path)          # неудачная отправка не считается резервной копией: планировщик повторит позже
+        except OSError:
+            pass
+        raise
     if not empty:
         try:
             bot.pin_chat_message(ADMIN_ID, sent.message_id, disable_notification=True)
