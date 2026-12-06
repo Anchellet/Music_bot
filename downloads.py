@@ -10,7 +10,7 @@ from achievements import bump, check_achievements
 from config import ADMIN_ID, BOT_USERNAME, CAPTION, INLINE_CAPTION, MAX_DURATION_SEC, MAX_FILE_SIZE_MB, STORAGE_CHAT_ID, UserError, bot, busy, busy_lock, download_slots, inline_entries, pool
 from database import get_cached_track, get_lang, save_cached_track, save_inline_cache, save_to_history
 from errors import report_error, user_ctx
-from helpers import clean_metadata, fetch_bytes, h, make_temp_dir, make_thumb, progress_bar, safe_edit, write_log
+from helpers import clean_metadata, fetch_bytes, h, make_temp_dir, make_thumb, progress_bar, safe_edit, trim_memory, write_log
 from sources import download_audio, entry_from_link
 from texts import DEFAULT_LANG, tl
 from tracks import register_track, send_audio_safe
@@ -125,6 +125,7 @@ def run_download(chat_id, user, status_id, entry):
             busy.discard(user_id)
         if work_dir:
             shutil.rmtree(work_dir, ignore_errors=True)
+        trim_memory()
 
 
 def finish_download(chat_id, user, status_id, sent, title, performer, entry, cached_hit):
@@ -256,6 +257,7 @@ def run_inline_download(user, inline_id, entry):
             download_slots.release()
         if work_dir:
             shutil.rmtree(work_dir, ignore_errors=True)
+        trim_memory()
         if storage_msg is not None and STORAGE_CHAT_ID == ADMIN_ID:
             try:
                 bot.delete_message(STORAGE_CHAT_ID, storage_msg.message_id)  # не засоряем личку админа

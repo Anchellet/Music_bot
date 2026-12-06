@@ -1,5 +1,7 @@
 """Мелкие вспомогательные функции: форматирование, логи, обложки, обработка названий."""
+import ctypes
 import datetime
+import gc
 import os
 import re
 import shutil
@@ -17,6 +19,23 @@ from telebot import types
 
 from config import DOWNLOADS, FLOOD_GAP_SEC, LOG_FILE, LOG_MAX_BYTES, WAIT_TTL_SEC, bot, last_action, waiting
 from texts import COMMAND_TEXTS
+
+
+_last_trim = [0.0]
+
+
+def trim_memory(force=False):
+    """Освобождает память: сборка мусора и возврат неиспользуемых страниц системе (Python сам этого не делает).
+    Без force вызывается не чаще раза в минуту."""
+    now = time.time()
+    if not force and now - _last_trim[0] < 60:
+        return
+    _last_trim[0] = now
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass                          # не glibc (например Alpine): ничего страшного
 
 
 def h(value):

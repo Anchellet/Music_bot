@@ -2,7 +2,7 @@
 from telebot import types
 
 from achievements import ACHIEVEMENTS, streaks
-from database import db, get_favorites, get_join_date, get_lang, get_stats, user_playlists
+from database import count_favorites, db, get_join_date, get_lang, get_stats, user_playlists
 from helpers import h
 from texts import DEFAULT_LANG, LANGS, LANG_ORDER, tl
 
@@ -44,13 +44,13 @@ def profile_view(user_id):
     lang = get_lang(user_id)
     achieved = db("SELECT COUNT(*) FROM achievements WHERE user_id = ?", (user_id,), "one")[0]
     text = tl(lang, 'profile', uid=user_id, since=h(get_join_date(user_id)), tracks=get_stats(user_id),
-              favs=len(get_favorites(user_id)), pls=len(user_playlists(user_id)),
+              favs=count_favorites(user_id), pls=len(user_playlists(user_id)),
               ach=achieved, ach_total=len(ACHIEVEMENTS), streak=streaks(user_id)[0])
     markup = types.InlineKeyboardMarkup(row_width=2)
     markup.add(types.InlineKeyboardButton(tl(lang, 'p_history'), callback_data="history"),
-               types.InlineKeyboardButton(tl(lang, 'p_favs'), callback_data="show_favorites"))
-    markup.add(types.InlineKeyboardButton(tl(lang, 'm_playlists'), callback_data="pl_list"),
-               types.InlineKeyboardButton(tl(lang, 'p_ach'), callback_data="ach"))
+               types.InlineKeyboardButton(f"{tl(lang, 'p_favs')} ({count_favorites(user_id)})", callback_data="fv_open_0_0"))
+    markup.add(types.InlineKeyboardButton(f"{tl(lang, 'm_playlists')} ({len(user_playlists(user_id))})", callback_data="pl_list"),
+               types.InlineKeyboardButton(f"{tl(lang, 'p_ach')} ({achieved}/{len(ACHIEVEMENTS)})", callback_data="ach"))
     markup.add(types.InlineKeyboardButton(tl(lang, 'p_subs'), callback_data="subs"),
                types.InlineKeyboardButton(tl(lang, 'p_lang'), callback_data="lang_menu"))
     return text, markup

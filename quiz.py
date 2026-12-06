@@ -1,6 +1,8 @@
 """Музыкальная викторина: угадай песню по 30-секундному отрывку. Группы и личные чаты, автовикторины по расписанию."""
 import itertools
+import json
 import random
+import re
 import threading
 import time
 from io import BytesIO
@@ -10,7 +12,7 @@ from telebot import types
 
 from achievements import bump
 from artists import HTTP_HEADERS, deezer
-from config import (QUIZ_ENABLED, QUIZ_FREQUENCIES, QUIZ_ROUND_SEC, QUIZ_SERIES, bot, quiz_active, quiz_rounds)
+from config import (QUIZ_ENABLED, QUIZ_FREQUENCIES, QUIZ_ROUND_SEC, QUIZ_SERIES, bot, pool, quiz_active, quiz_rounds)
 from database import (add_quiz_points, db, get_chat_settings, get_lang, quiz_top, set_chat_settings, touch_chat, add_user)
 from errors import report_error
 from helpers import _norm, h, safe_edit, short
@@ -28,15 +30,80 @@ POOL_TTL_SEC = 6 * 3600
 
 
 # =====================================================================
-#  ВОПРОСЫ: только известные песни
+#  ВОПРОСЫ: известные песни, которые слушает русскоязычная и украинская аудитория
 # =====================================================================
+# Вопросы строятся из самых популярных песен этих исполнителей, из чартов Apple Music (Россия и Украина)
+# и из того, что чаще всего скачивают пользователи самого бота. Мировые хиты добавляются в небольшом количестве.
+RU_ARTISTS = [
+    "Баста", "Монеточка", "Макс Корж", "Скриптонит", "Miyagi & Эндшпиль", "Мот", "Егор Крид", "Тима Белорусских",
+    "Клава Кока", "Нюша", "Zivert", "Artik & Asti", "Rauf & Faik", "Люся Чеботина", "Ёлка", "Полина Гагарина",
+    "Дима Билан", "Сергей Лазарев", "Земфира", "Сплин", "Кино", "ДДТ", "Ленинград", "Мумий Тролль", "Би-2",
+    "Нойз МС", "Oxxxymiron", "Jony", "HammAli & Navai", "Элджей", "Макс Барских", "Руки Вверх", "Мальбэк",
+    "Anna Asti", "ЛСП", "MORGENSHTERN", "Feduk", "Каста", "Любэ", "Агата Кристи", "Наутилус Помпилиус", "Алиса",
+    "Сурганова и Оркестр", "Нервы", "Грибы", "Ваня Дмитриенко", "Витя АК", "Мари Краймбрери", "Лолита", "Градусы",
+    "Little Big", "Т-killah", "Три дня дождя", "Вера Брежнева", "Время и Стекло", "Dabro", "Мираж", "Принцесса Алина",
+    "Полина Гагарина", "Мияги", "Andro", "Скриптонит", "Король и Шут", "Сектор Газа", "Гражданская оборона",
+    "Звери", "Танцы Минус", "Ария", "Чайф", "Машина времени", "Pharaoh", "Элджей", "Aarne", "Хлеб", "TIKHIY",
+]
+UA_ARTISTS = [
+    "Океан Ельзи", "Антитіла", "KALUSH", "Kalush Orchestra", "MONATIK", "Jamala", "Тіна Кароль", "Скрябін", "Бумбокс",
+    "Артем Пивоваров", "Христина Соловій", "alyona alyona", "Dzidzio", "The Hardkiss", "ONUKA", "Go_A", "KAZKA",
+    "Pianoбой", "SadSvit", "Latexfauna", "MamaRika", "Tvorchi", "Vivienne Mort", "DOROFEEVA", "Ivan Dorn", "LOBODA",
+    "Потап и Настя", "Воплі Відоплясова", "Друга Ріка", "Тартак", "Гайтана", "Один в каное", "Ірина Білик",
+    "Руслана", "Бумбокс", "Макс Барських", "NK", "Julia Sanina", "Michelle Andrade",
+]
+WORLD_ARTISTS = [
+    "Imagine Dragons", "Coldplay", "Dua Lipa", "The Weeknd", "Ed Sheeran", "Billie Eilish", "Rihanna", "Eminem",
+    "Linkin Park", "Queen", "Maroon 5", "Shakira", "Adele", "Bruno Mars", "Måneskin", "Lana Del Rey", "Post Malone",
+    "Ariana Grande", "Taylor Swift", "David Guetta", "Calvin Harris", "Avicii", "Michael Jackson", "Nirvana", "Metallica",
+]
+ARTIST_WEIGHT = {'ru': 4.0, 'ua': 4.0, 'world': 1.0}       # вес группы при выборе вопроса
+POSITION_WEIGHT = (1.0, 0.85, 0.7, 0.5)                    # главный хит исполнителя выпадает чаще
+CHART_WEIGHT, AUDIENCE_WEIGHT = 5.0, 3.0
+ARTIST_TTL, TRACK_TTL, CHART_TTL = 7 * 86400, 30 * 86400, 86400
+CHART_COUNTRIES = (('ru', 'ru'), ('ua', 'ua'))             # (страна в Apple Music, группа в пуле)
+# ремиксы, ускоренные версии, каверы, караоке и подобное: такие версии мало кто узнаёт
+# версии, которые мало кто узнаёт, ищем и в самом названии (ремиксы, ускоренные), а слова вроде live/edit/cover
+# считаем плохими только в пометках («(Live)», «- Radio Edit»), чтобы не терять настоящие песни вроде «Live Forever»
+BAD_TITLE_RE = re.compile(r"\b(remix|rmx|slowed|sped\s?up|speed\s?up|nightcore|karaoke|bass\s?boosted|ремикс|ремікс|кавер|караоке|"
+                          r"ускорен\w*|замедлен\w*)\b", re.IGNORECASE)
+BAD_NOTE_RE = re.compile(r"\b(live|edit|version|cover|acoustic|instrumental|mashup|reverb|8d|минус|инструментал|версия|версія)\b", re.IGNORECASE)
+NOTE_RE = re.compile(r"[\(\[][^)\]]*[\)\]]|\s[-–—]\s.*$")
+
+
+def _bad_title(*titles):
+    for title in titles:
+        if not title:
+            continue
+        if BAD_TITLE_RE.search(title) or any(BAD_NOTE_RE.search(note) for note in NOTE_RE.findall(title)):
+            return True
+    return False
+CYRILLIC_RE = re.compile(r"[а-яёіїєґ]", re.IGNORECASE)
+
+
+def _cache_get(key, ttl):
+    row = db("SELECT data, ts FROM quiz_cache WHERE key = ?", (key,), "one")
+    if row and time.time() - row[1] < ttl:
+        try:
+            return json.loads(row[0])
+        except ValueError:
+            return None
+    return None
+
+
+def _cache_set(key, data):
+    db("INSERT OR REPLACE INTO quiz_cache (key, data, ts) VALUES (?, ?, ?)", (key, json.dumps(data, ensure_ascii=False), time.time()))
+
+
 def _track_item(raw):
     artist = (raw.get('artist') or {}).get('name')
     title = raw.get('title_short') or raw.get('title')
     if not raw.get('id') or not artist or not title or not raw.get('preview'):
         return None
-    return {'id': raw['id'], 'title': title.strip(), 'artist': artist.strip(),
-            'rank': raw.get('rank') or 0, 'preview': raw['preview']}
+    title = title.strip()
+    if _bad_title(title, raw.get('title')) or len(title) > 60:
+        return None
+    return {'id': raw['id'], 'title': title, 'artist': artist.strip(), 'rank': raw.get('rank') or 0, 'preview': raw['preview']}
 
 
 def _matches(query, item):
@@ -48,65 +115,184 @@ def _matches(query, item):
     return len(title & q) / len(title) >= 0.6 and bool(artist & q)
 
 
+def _pick_artist(name, candidates):
+    want = _norm(name)
+    for item in candidates:
+        if _norm(item.get('name')) == want:
+            return item
+    for item in candidates:                                   # «Miyagi & Эндшпиль» против «Miyagi & Endshpiel»
+        got = _norm(item.get('name'))
+        if want and (want in got or got in want) and got:
+            return item
+    return None
+
+
+def _artist_tracks(name, group):
+    """Главные песни исполнителя из Deezer (кэш в базе на неделю)."""
+    cached = _cache_get(f"artist:{name}", ARTIST_TTL)
+    if cached is None:
+        try:
+            artist = _pick_artist(name, deezer('/search/artist', q=name, limit=5).get('data') or [])
+            tracks = []
+            if artist:
+                for raw in deezer(f"/artist/{artist['id']}/top", limit=15).get('data') or []:
+                    item = _track_item(raw)
+                    if item and (raw.get('artist') or {}).get('id') == artist['id']:        # без чужих песен (feat.)
+                        tracks.append(item)
+                    if len(tracks) >= len(POSITION_WEIGHT):
+                        break
+            cached = tracks
+            _cache_set(f"artist:{name}", cached)
+        except Exception as e:
+            print(f"[ВИКТОРИНА ИСПОЛНИТЕЛЬ {name}] {e}")
+            return []
+    return [dict(t, group=group, weight=ARTIST_WEIGHT[group] * POSITION_WEIGHT[i]) for i, t in enumerate(cached)]
+
+
+def _resolve(query, group, weight):
+    """«Исполнитель - название» -> песня Deezer (кэш в базе; отрицательный результат тоже запоминаем)."""
+    cached = _cache_get(f"track:{query}", TRACK_TTL)
+    if cached is None:
+        try:
+            data = deezer('/search', q=query.replace(' - ', ' '), limit=3).get('data') or []
+            cached = []
+            for raw in data:
+                item = _track_item(raw)
+                if item and _matches(query, item):
+                    cached = [item]
+                    break
+            _cache_set(f"track:{query}", cached)
+        except Exception as e:
+            print(f"[ВИКТОРИНА ПОИСК {query}] {e}")
+            return []
+    return [dict(t, group=group, weight=weight) for t in cached]
+
+
+def _apple_chart(country, group):
+    """Самые популярные песни Apple Music в стране: именно их сейчас слушают."""
+    cached = _cache_get(f"chart:{country}", CHART_TTL)
+    if cached is None:
+        try:
+            url = f"https://rss.applemarketingtools.com/api/v2/{country}/music/most-played/40/songs.json"
+            data = requests.get(url, headers=HTTP_HEADERS, timeout=10).json()
+            cached = [{'artist': r['artistName'], 'title': r['name']} for r in data['feed']['results']]
+            _cache_set(f"chart:{country}", cached)
+        except Exception as e:
+            print(f"[ВИКТОРИНА ЧАРТ {country}] {e}")
+            return []
+    found = []
+    for songs in pool.map(lambda r: _resolve(f"{r['artist']} - {r['title']}", group, CHART_WEIGHT), cached):
+        found += songs
+    return found
+
+
+def _audience_tracks():
+    """Что чаще всего скачивают в самом боте (больше разных людей — выше вес)."""
+    rows = db("SELECT query, COUNT(DISTINCT user_id), COUNT(*) FROM history WHERE query LIKE '% - %' "
+              "GROUP BY query ORDER BY COUNT(DISTINCT user_id) DESC, COUNT(*) DESC LIMIT 60", fetch="all")
+    found = []
+    for songs in pool.map(lambda row: _resolve(row[0], 'audience', AUDIENCE_WEIGHT + min(row[1], 5)), rows):
+        found += songs
+    return found
+
+
 def load_pool():
-    """Известные треки: чарты Deezer по жанрам + любимые песни аудитории самого бота. Кэш на 6 часов."""
+    """Пул вопросов: [{'id', 'title', 'artist', 'preview', 'group', 'weight'}]. Пересобирается раз в 6 часов, основное берётся из кэша в базе."""
     with pool_lock:
         if time.time() - _pool['ts'] < POOL_TTL_SEC and len(_pool['tracks']) >= 12:
             return _pool['tracks']
         found = {}
-        for genre in (0, 132, 116, 152, 113, 165):               # общий чарт, поп, рэп, рок, танцевальная, R&B
-            try:
-                for raw in deezer(f'/chart/{genre}/tracks', limit=50).get('data') or []:
-                    item = _track_item(raw)
-                    if item:
-                        found[item['id']] = item
-            except Exception as e:
-                print(f"[ВИКТОРИНА ЧАРТ {genre}] {e}")
-        tracks = sorted(found.values(), key=lambda t: t['rank'], reverse=True)[:150]
-        have = {t['id'] for t in tracks}
-        liked = db("SELECT query, COUNT(*) FROM history WHERE query LIKE '% - %' GROUP BY query ORDER BY COUNT(*) DESC LIMIT 40",
-                   fetch="all")
-        for query, _ in liked:
-            try:
-                data = deezer('/search', q=query.replace(' - ', ' '), limit=1).get('data') or []
-                item = _track_item(data[0]) if data else None
-                if item and item['id'] not in have and _matches(query, item):
-                    tracks.append(item)
-                    have.add(item['id'])
-            except Exception as e:
-                print(f"[ВИКТОРИНА ПОИСК] {e}")
+
+        def add(items):
+            for item in items:
+                known = found.get(item['id'])
+                if not known or item['weight'] > known['weight']:
+                    found[item['id']] = item
+
+        for group, names in (('ru', RU_ARTISTS), ('ua', UA_ARTISTS), ('world', WORLD_ARTISTS)):
+            for songs in pool.map(lambda n: _artist_tracks(n, group), dict.fromkeys(names)):
+                add(songs)
+        for country, group in CHART_COUNTRIES:
+            add(_apple_chart(country, group))
+        add(_audience_tracks())
+        tracks = list(found.values())
         if len(tracks) >= 12:
             _pool['ts'], _pool['tracks'] = time.time(), tracks
+            try:
+                db("DELETE FROM quiz_cache WHERE ts < ?", (time.time() - 60 * 86400,))
+            except Exception:
+                pass
         return tracks
 
 
+def _script(track):
+    return 'cyr' if CYRILLIC_RE.search(track['artist'] + track['title']) else 'lat'
+
+
+def _weighted_sample(candidates, count):
+    """Выбор без повторов с учётом веса (чем популярнее, тем вероятнее), исполнители разные."""
+    ranked = sorted(candidates, key=lambda t: random.random() ** (1.0 / max(t['weight'], 0.01)), reverse=True)
+    picked, artists = [], set()
+    for track in ranked:
+        if track['artist'] not in artists:
+            picked.append(track)
+            artists.add(track['artist'])
+        if len(picked) == count:
+            break
+    return picked
+
+
+def _itunes_preview(artist, title):
+    """Запасной источник 30-секундного отрывка: iTunes (если у Deezer нет превью)."""
+    for country in ('RU', 'UA'):
+        data = requests.get("https://itunes.apple.com/search", params={'term': f"{artist} {title}", 'entity': 'song', 'limit': 5,
+                                                                        'country': country}, headers=HTTP_HEADERS, timeout=10).json()
+        for raw in data.get('results') or []:
+            item = {'artist': raw.get('artistName', ''), 'title': raw.get('trackName', '')}
+            if raw.get('previewUrl') and _matches(f"{artist} {title}", item):
+                return raw['previewUrl']
+    return None
+
+
+def _download_preview(track):
+    """(байты, расширение) 30-секундного отрывка или None."""
+    try:
+        url = deezer(f"/track/{track['id']}").get('preview') or track['preview']      # у ссылок Deezer короткий срок жизни
+    except Exception:
+        url = track['preview']
+    for source in (url, None):
+        try:
+            if source is None:
+                source = _itunes_preview(track['artist'], track['title'])
+                if not source:
+                    return None
+            audio = requests.get(source, headers=HTTP_HEADERS, timeout=15).content
+            if len(audio) >= 20000:
+                return audio, ('m4a' if '.m4a' in source.split('?')[0] else 'mp3')
+        except Exception as e:
+            print(f"[ВИКТОРИНА ОТРЫВОК] {e}")
+    return None
+
+
 def make_question():
-    pool = load_pool()
-    if len(pool) < 8:
+    tracks = load_pool()
+    if len(tracks) < 8:
         raise RuntimeError("мало известных треков для викторины")
-    for _ in range(5):
-        answer = random.choice(pool)
-        others = [t for t in pool if t['artist'] != answer['artist'] and _norm(t['title']) != _norm(answer['title'])]
-        random.shuffle(others)
-        picked, artists = [], {answer['artist']}
-        for t in others:
-            if t['artist'] not in artists:
-                picked.append(t)
-                artists.add(t['artist'])
-            if len(picked) == 3:
-                break
+    weights = [t['weight'] for t in tracks]
+    for _ in range(8):
+        answer = random.choices(tracks, weights=weights)[0]
+        others = [t for t in tracks if t['artist'] != answer['artist'] and _norm(t['title']) != _norm(answer['title'])]
+        same = [t for t in others if _script(t) == _script(answer)]       # у кириллической песни и варианты кириллические
+        picked = _weighted_sample(same if len({t['artist'] for t in same}) >= 6 else others, 3)
         if len(picked) < 3:
             continue
         options = picked + [answer]
         random.shuffle(options)
-        try:
-            preview = deezer(f"/track/{answer['id']}").get('preview') or answer['preview']   # у ссылок Deezer короткий срок жизни
-        except Exception:
-            preview = answer['preview']
-        audio = requests.get(preview, headers=HTTP_HEADERS, timeout=15).content
-        if len(audio) < 20000:
+        downloaded = _download_preview(answer)
+        if not downloaded:
             continue
-        return {'answer': answer, 'options': options, 'answer_idx': options.index(answer), 'audio': audio}
+        return {'answer': answer, 'options': options, 'answer_idx': options.index(answer),
+                'audio': downloaded[0], 'ext': downloaded[1]}
     raise RuntimeError("не получилось подготовить вопрос викторины")
 
 
@@ -136,7 +322,7 @@ def start_round(chat_id, lang, series=None):
         for i, track in enumerate(question['options']):
             markup.add(types.InlineKeyboardButton(short(_label(track), 45), callback_data=f"qz_{round_id}_{i}"))
         audio = BytesIO(question['audio'])
-        audio.name = "quiz.mp3"
+        audio.name = f"quiz.{question['ext']}"
         try:
             sent = bot.send_voice(chat_id, audio, caption=text, parse_mode='HTML', reply_markup=markup)
         except Exception as e:
@@ -265,8 +451,10 @@ def panel_markup(lang, settings):
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_play'), callback_data="qs_play"))
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_auto_on' if settings['quiz_enabled'] else 'qz_btn_auto_off'),
                                           callback_data="qs_toggle"))
-    markup.row(*[types.InlineKeyboardButton(("• " if hours == settings['quiz_every'] else "") + tl(lang, 'qz_hours', n=hours),
-                                            callback_data=f"qs_freq_{hours}") for hours in QUIZ_FREQUENCIES])
+    buttons = [types.InlineKeyboardButton(("• " if hours == settings['quiz_every'] else "") + tl(lang, 'qz_hours', n=hours),
+                                          callback_data=f"qs_freq_{hours}") for hours in QUIZ_FREQUENCIES]
+    for i in range(0, len(buttons), 4):
+        markup.row(*buttons[i:i + 4])
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_top'), callback_data="qs_top"))
     return markup
 
@@ -404,6 +592,32 @@ def quiz_settings_command(message):
     add_user(user.id, user.username, user.language_code)
     touch_chat(message.chat)
     show_panel(message.chat.id, user)
+
+
+@bot.message_handler(commands=['quizevery'])
+def quiz_every_command(message):
+    """Админ группы выбирает частоту автовикторин любым числом часов (или выключает их)."""
+    user = message.from_user
+    if user is None or not _addressed_to_me(message):
+        return
+    add_user(user.id, user.username, user.language_code)
+    touch_chat(message.chat)
+    lang = get_lang(user.id)
+    chat_id = message.chat.id
+    if chat_id < 0 and not is_chat_admin(chat_id, user.id):
+        bot.reply_to(message, tl(lang, 'qz_only_admins'))
+        return
+    args = (message.text or "").split()[1:]
+    if args and args[0].lower() in ("off", "0"):
+        set_chat_settings(chat_id, quiz_enabled=0)
+        bot.reply_to(message, tl(lang, 'qz_every_off'))
+        return
+    if not args or not args[0].isdigit() or not 1 <= int(args[0]) <= 72:
+        bot.reply_to(message, tl(lang, 'qz_every_usage'))
+        return
+    hours = int(args[0])
+    set_chat_settings(chat_id, quiz_enabled=1, quiz_every=hours, quiz_next=time.time() + hours * 3600, lang=lang, fails=0)
+    bot.reply_to(message, tl(lang, 'qz_every_set', freq=tl(lang, 'qz_freq_text', n=hours)))
 
 
 @bot.message_handler(commands=['quiztop'])

@@ -62,7 +62,7 @@ _T = {
         "📨 В плейлисте у каждого трека есть кнопка «отправить другу».\n"
         "⚡ <b>Инлайн.</b> В любом чате набери {bot} и название.\n\n"
         "👥 <b>В группах:</b>\n/song название: найти трек\n/playlist: общий плейлист группы\n"
-        "/add: ответом на аудио, чтобы добавить его в общий плейлист\n/artist имя: об исполнителе\n/quiz: викторина, /quizsettings: её настройки (для админов)\n\n"
+        "/add: ответом на аудио, чтобы добавить его в общий плейлист\n/artist имя: об исполнителе\n/quiz: викторина, /quizsettings: её настройки, /quizevery 3: частота в часах (для админов)\n\n"
         "✖️ /cancel отменяет текущее действие.",
         "💡 <b>How to use me</b>\n\n"
         "🔎 <b>Search.</b> Type a track name or «artist + title».\n"
@@ -79,7 +79,7 @@ _T = {
         "📨 Every track in a playlist has a «send to a friend» button.\n"
         "⚡ <b>Inline.</b> In any chat type {bot} and a song name.\n\n"
         "👥 <b>In groups:</b>\n/song name: find a track\n/playlist: the group's shared playlist\n"
-        "/add: reply to an audio to add it to the shared playlist\n/artist name: artist info\n/quiz: a quiz round, /quizsettings: its settings (admins)\n\n"
+        "/add: reply to an audio to add it to the shared playlist\n/artist name: artist info\n/quiz: a quiz round, /quizsettings: its settings, /quizevery 3: frequency in hours (admins)\n\n"
         "✖️ /cancel cancels the current action.",
         "💡 <b>Як мною користуватися</b>\n\n"
         "🔎 <b>Пошук.</b> Напиши назву треку або «автор + назва».\n"
@@ -96,7 +96,7 @@ _T = {
         "📨 У плейлисті біля кожного треку є кнопка «надіслати другу».\n"
         "⚡ <b>Інлайн.</b> У будь-якому чаті набери {bot} і назву.\n\n"
         "👥 <b>У групах:</b>\n/song назва: знайти трек\n/playlist: спільний плейлист групи\n"
-        "/add: відповіддю на аудіо, щоб додати його до спільного плейлиста\n/artist ім'я: про виконавця\n/quiz: вікторина, /quizsettings: її налаштування (для адмінів)\n\n"
+        "/add: відповіддю на аудіо, щоб додати його до спільного плейлиста\n/artist ім'я: про виконавця\n/quiz: вікторина, /quizsettings: її налаштування, /quizevery 3: частота в годинах (для адмінів)\n\n"
         "✖️ /cancel скасовує поточну дію."),
 
     # --- общие сообщения ---
@@ -476,6 +476,45 @@ _T = {
     'qz_top_empty': ("Пока никто не играл. Начни: /quiz", "Nobody has played yet. Start with /quiz", "Поки ніхто не грав. Почни: /quiz"),
     'qz_you': ("Твой результат: {points} очков, угадано {wins}", "Your result: {points} points, {wins} guessed", "Твій результат: {points} балів, вгадано {wins}"),
     'qz_player': ("Игрок", "Player", "Гравець"),
+    # --- избранное ---
+    'fv_title': ("❤️ <b>Избранное</b> ({n})", "❤️ <b>Favorites</b> ({n})", "❤️ <b>Обране</b> ({n})"),
+    'fv_hint': ("Нажми на песню, чтобы получить её.", "Tap a song to get it.", "Натисни на пісню, щоб отримати її."),
+    'fv_hint_edit': ("Режим удаления: нажми на песню, чтобы убрать её.", "Remove mode: tap a song to remove it.",
+                     "Режим видалення: натисни на пісню, щоб прибрати її."),
+    'fv_page': ("📤 Страница", "📤 This page", "📤 Сторінка"),
+    'fv_shuffle': ("🔀 Случайные 10", "🔀 Random 10", "🔀 Випадкові 10"),
+    'fv_edit': ("✏️ Изменить", "✏️ Edit", "✏️ Змінити"),
+    'fv_done': ("✅ Готово", "✅ Done", "✅ Готово"),
+    'fv_clear': ("🧹 Очистить всё", "🧹 Clear all", "🧹 Очистити все"),
+    'fv_clear_ask': ("Очистить всё избранное ({n} песен)? Это нельзя отменить.", "Clear all favorites ({n} songs)? This can't be undone.",
+                     "Очистити все обране ({n} пісень)? Це не можна скасувати."),
+    'fv_searching': ("🔎 Ищу «{q}»…", "🔎 Searching “{q}”…", "🔎 Шукаю «{q}»…"),
+    'fv_not_found': ("😕 Не нашёл эту песню. Попробуй найти её через поиск.", "😕 Couldn't find this song. Try finding it with search.",
+                     "😕 Не знайшов цю пісню. Спробуй знайти її через пошук."),
+    'fv_gone': ("😕 Этой песни уже нет в избранном.", "😕 This song is no longer in favorites.", "😕 Цієї пісні вже немає в обраному."),
+
+    # --- плейлисты: новый интерфейс ---
+    'pl_edit': ("✏️ Изменить", "✏️ Edit", "✏️ Змінити"),
+    'pl_done': ("✅ Готово", "✅ Done", "✅ Готово"),
+    'pl_shuffle': ("🔀 Случайные 10", "🔀 Random 10", "🔀 Випадкові 10"),
+    'pl_send_page': ("📤 Страница", "📤 This page", "📤 Сторінка"),
+    'pl_send_all_n': ("📤 Все (до {n})", "📤 All (up to {n})", "📤 Усі (до {n})"),
+    'pl_rename': ("🏷 Переименовать", "🏷 Rename", "🏷 Перейменувати"),
+    'pl_ask_rename': ("✏️ Напиши новое название плейлиста (до 40 символов) или /cancel.",
+                      "✏️ Send the new playlist name (up to 40 characters) or /cancel.",
+                      "✏️ Напиши нову назву плейлиста (до 40 символів) або /cancel."),
+    'pl_renamed': ("✅ Плейлист переименован: «{name}»", "✅ Playlist renamed: “{name}”", "✅ Плейлист перейменовано: «{name}»"),
+    'pl_open': ("🎼 Открыть плейлист", "🎼 Open playlist", "🎼 Відкрити плейлист"),
+    'pl_hint': ("Нажми на песню, чтобы получить её. 📨 отправить другу.", "Tap a song to get it. 📨 send to a friend.",
+                "Натисни на пісню, щоб отримати її. 📨 надіслати другу."),
+    'pl_hint_edit': ("Режим удаления: нажми на песню, чтобы убрать её.", "Remove mode: tap a song to remove it.",
+                     "Режим видалення: натисни на пісню, щоб прибрати її."),
+    # --- частота автовикторин ---
+    'qz_every_usage': ("Формат: /quizevery 3 (раз в 3 часа, можно от 1 до 72). /quizevery off: выключить автовикторины.",
+                       "Usage: /quizevery 3 (every 3 hours, from 1 to 72). /quizevery off: turn auto-quizzes off.",
+                       "Формат: /quizevery 3 (раз на 3 години, можна від 1 до 72). /quizevery off: вимкнути автовікторини."),
+    'qz_every_set': ("🔔 Готово: автовикторины включены, {freq}.", "🔔 Done: auto-quizzes are on, {freq}.", "🔔 Готово: автовікторини увімкнено, {freq}."),
+    'qz_every_off': ("🔕 Автовикторины выключены.", "🔕 Auto-quizzes are off.", "🔕 Автовікторини вимкнено."),
 }
 
 

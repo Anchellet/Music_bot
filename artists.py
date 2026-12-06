@@ -2,6 +2,7 @@
 import datetime
 import itertools
 import re
+import threading
 import time
 from collections import OrderedDict
 
@@ -26,13 +27,24 @@ def cached_call(key, ttl, fn):
     if item and time.time() - item[0] < ttl:
         return item[1]
     value = fn()
-    if len(api_cache) > 600:
-        api_cache.clear()
+    if len(api_cache) > 300:                        # выбрасываем самые старые записи, а не весь кэш сразу
+        for old in sorted(api_cache, key=lambda k: api_cache[k][0])[:100]:
+            api_cache.pop(old, None)
     api_cache[key] = (time.time(), value)
     return value
 
 
+_deezer_gate = threading.Lock()
+_deezer_last = [0.0]
+DEEZER_MIN_GAP = 0.13           # у Deezer лимит около 50 запросов за 5 секунд: держим не больше ~7 в секунду
+
+
 def deezer(path, **params):
+    with _deezer_gate:
+        wait = DEEZER_MIN_GAP - (time.time() - _deezer_last[0])
+        if wait > 0:
+            time.sleep(wait)
+        _deezer_last[0] = time.time()
     r = requests.get("https://api.deezer.com" + path, params=params, headers=HTTP_HEADERS, timeout=8)
     r.raise_for_status()
     data = r.json()
@@ -110,7 +122,7 @@ pick_counter = itertools.count(1)
 def make_pick(user_id, items):
     token = next(pick_counter)
     pick_cache[(user_id, token)] = {'items': items, 'ts': time.time()}
-    while len(pick_cache) > 500:
+    while len(pick_cache) > 300:
         pick_cache.popitem(last=False)
     return token
 

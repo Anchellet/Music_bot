@@ -11,7 +11,7 @@ from backup import auto_restore_if_empty, backup_scheduler
 from config import ADMIN_ID, BOT_USERNAME, DOWNLOADS, SEARCH_TTL_SEC, SET_PROFILE_TEXTS, VERSION, WAIT_TTL_SEC, bot, last_action, search_ttl_cache, user_search_cache, waiting
 from database import init_db
 from errors import AdminExceptionHandler
-from helpers import clear_old_files
+from helpers import clear_old_files, trim_memory
 from premium_emoji import install_premium_emoji
 from quiz import quiz_scheduler
 
@@ -48,6 +48,7 @@ def janitor():
                 last_action.pop(uid, None)
         except Exception as e:
             print(f"[JANITOR] {e}")
+        trim_memory(force=True)
 
 
 def setup_bot_profile():

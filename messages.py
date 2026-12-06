@@ -7,12 +7,12 @@ from achievements import bump
 from admin import do_broadcast
 from commands import send_help
 from config import ADMIN_ID, UserError, admin_states, bot, waiting
-from database import add_user, get_global_top, get_lang
+from database import add_user, get_global_top, get_lang, rename_playlist
 from bulk import handle_any_link
 from errors import report_error, user_ctx
 from helpers import get_waiting, h, safe_edit, short, too_fast, write_log
 from keyboards import profile_view
-from playlists import create_and_add, playlists_view
+from playlists import create_and_add, playlist_view, playlists_view
 from quiz import show_panel
 from search import search_music
 from sources import LINK_RE
@@ -91,6 +91,17 @@ def handle_text(message):
         if name:
             track = get_track(user_id, state['msg_id']) if state.get('msg_id') else None
             create_and_add(message.chat.id, user_id, name, track)
+        return
+
+    # Новое название плейлиста
+    state = get_waiting(user_id)
+    if state and state['action'] == 'pl_rename':
+        waiting.pop(user_id, None)
+        name = re.sub(r'\s+', ' ', text).strip()[:40]
+        if name and rename_playlist(user_id, state['pid'], name):
+            bot.send_message(message.chat.id, tl(lang, 'pl_renamed', name=h(name)), parse_mode='HTML')
+            view_text, markup = playlist_view(user_id, state['pid'], 0)
+            bot.send_message(message.chat.id, view_text, parse_mode='HTML', reply_markup=markup)
         return
 
     # Новое название / автор для трека

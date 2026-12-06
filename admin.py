@@ -8,6 +8,7 @@ from telebot import types
 from config import ADMIN_ID, bot
 from database import bot_link, get_all_users, get_total_stats, make_ref_code, ref_summary, ref_users
 from backup import pending_restore, send_backup
+import os
 from errors import report_error
 from helpers import h, now_str, safe_edit
 from stats import send_stats
@@ -61,6 +62,48 @@ def admin_stats_command(message):
     parts = (message.text or "").split()
     days = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 14
     send_stats(message.chat.id, max(1, min(days, 90)))
+
+
+def _proc_status():
+    values = {}
+    try:
+        with open('/proc/self/status', encoding='utf-8') as f:
+            for line in f:
+                key, _, value = line.partition(':')
+                if key in ('VmRSS', 'VmHWM', 'Threads'):
+                    values[key] = value.strip()
+    except OSError:
+        pass
+    return values
+
+
+@bot.message_handler(commands=['mem'])
+def admin_mem_command(message):
+    """Сколько памяти занимает бот и что лежит в кэшах: для настройки под твой хостинг."""
+    if message.from_user.id != ADMIN_ID:
+        return
+    import quiz
+    from artists import api_cache, pick_cache
+    from bulk import playlist_cache
+    from config import (DB_FILE, DOWNLOADS, MAX_PARALLEL_DOWNLOADS, busy, inline_entries, last_action, quiz_rounds,
+                        search_ttl_cache, user_search_cache, user_tracks_data, waiting)
+    from database import user_langs
+    state = _proc_status()
+    size = lambda p: os.path.getsize(p) / 1024 / 1024 if os.path.exists(p) else 0
+    folder = 0
+    if os.path.isdir(DOWNLOADS):
+        for root, _, files in os.walk(DOWNLOADS):
+            folder += sum(os.path.getsize(os.path.join(root, f)) for f in files if os.path.exists(os.path.join(root, f)))
+    caches = {"треки пользователей": len(user_tracks_data), "результаты поиска": len(user_search_cache) + len(search_ttl_cache),
+              "кэш Deezer": len(api_cache), "списки выбора": len(pick_cache), "плейлисты по ссылке": len(playlist_cache),
+              "инлайн": len(inline_entries), "языки": len(user_langs), "ожидание ввода": len(waiting),
+              "антифлуд": len(last_action), "раунды викторины": len(quiz_rounds), "пул викторины": len(quiz._pool['tracks'])}
+    lines = ["🧠 <b>Память и нагрузка</b>",
+             f"Сейчас: <b>{h(state.get('VmRSS', '?'))}</b>, пик: {h(state.get('VmHWM', '?'))}, потоков: {h(state.get('Threads', '?'))}",
+             f"Загрузок идёт: {len(busy)} (максимум одновременно: {MAX_PARALLEL_DOWNLOADS})",
+             f"База: {size(DB_FILE):.1f} МБ (+ журнал {size(DB_FILE + '-wal'):.1f} МБ), временные файлы: {folder / 1024 / 1024:.1f} МБ", "",
+             "Кэши в памяти:"] + [f"• {name}: {count}" for name, count in caches.items()]
+    bot.send_message(message.chat.id, "\n".join(lines), parse_mode='HTML')
 
 
 @bot.message_handler(commands=['backup'])

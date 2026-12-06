@@ -8,7 +8,7 @@ import tempfile
 import time
 
 from config import ADMIN_ID, BACKUP_DIR, BACKUP_EVERY_HOURS, BACKUP_KEEP, DB_FILE, VERSION, bot
-from database import backup_db_copy, init_db
+from database import backup_db_copy, init_db, reset_caches
 from errors import report_error
 
 BACKUP_PREFIX = "musicbot_backup_"
@@ -101,6 +101,7 @@ def _validate_and_restore(raw):
         src.close()
         os.remove(tmp)
     init_db()                       # добавит таблицы, которых не было в старой копии
+    reset_caches()                  # кэши в памяти относились к прежней базе
     return users
 
 

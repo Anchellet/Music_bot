@@ -1,11 +1,13 @@
 """База данных SQLite: пользователи, история, избранное, кэш, плейлисты, язык."""
 import datetime
 import os
+import random
 import re
 import sqlite3
 import tempfile
+import threading
 
-from config import BOT_USERNAME, DB_FILE, MAX_PLAYLISTS, MAX_PLAYLIST_TRACKS
+from config import BOT_USERNAME, DB_FILE, DB_WAL, MAX_PLAYLISTS, MAX_PLAYLIST_TRACKS
 from helpers import _norm, now_str
 from texts import DEFAULT_LANG, TEXTS, tl
 
@@ -59,20 +61,72 @@ def set_lang(user_id, lang):
         user_langs[user_id] = lang
 
 
-def db(sql, params=(), fetch=None):
+_local = threading.local()
+
+
+def _open_conn():
     conn = sqlite3.connect(DB_FILE, timeout=10)
     try:
-        cur = conn.execute(sql, params)
-        if fetch == "all":
-            result = cur.fetchall()
-        elif fetch == "one":
-            result = cur.fetchone()
-        else:
-            result = None
-        conn.commit()
-        return result
-    finally:
-        conn.close()
+        wal = False
+        if DB_WAL:
+            wal = str(conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]).lower() == "wal"
+        if wal:
+            conn.execute("PRAGMA synchronous=NORMAL")      # в режиме WAL это безопасно и заметно быстрее
+        conn.execute("PRAGMA busy_timeout=10000")
+        conn.execute("PRAGMA cache_size=-1000")            # не больше ~1 МБ кэша на соединение
+    except sqlite3.Error as e:
+        print(f"[БАЗА] настройка соединения: {e}")
+    return conn
+
+
+def _conn():
+    """Одно постоянное соединение на поток: не открываем и не закрываем базу на каждый запрос."""
+    conn = getattr(_local, 'conn', None)
+    if conn is None or getattr(_local, 'path', None) != DB_FILE:
+        conn = _open_conn()
+        _local.conn, _local.path = conn, DB_FILE
+    return conn
+
+
+def _drop_conn():
+    conn = getattr(_local, 'conn', None)
+    _local.conn = None
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def db(sql, params=(), fetch=None):
+    for attempt in (1, 2):
+        conn = _conn()
+        try:
+            cur = conn.execute(sql, params)
+            if fetch == "all":
+                result = cur.fetchall()
+            elif fetch == "one":
+                result = cur.fetchone()
+            else:
+                result = None
+            conn.commit()
+            return result
+        except (sqlite3.ProgrammingError, sqlite3.OperationalError) as e:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            if attempt == 2 or "locked" in str(e):
+                raise
+            _drop_conn()                                   # соединение сломалось (например, файл подменили): открываем заново
+
+
+def db_write(sql, params=()):
+    """Запись с возвратом числа изменённых строк."""
+    conn = _conn()
+    cur = conn.execute(sql, params)
+    conn.commit()
+    return cur.rowcount
 
 
 def init_db():
@@ -93,6 +147,10 @@ def init_db():
     db("CREATE INDEX IF NOT EXISTS idx_history_user ON history(user_id)")
     db("CREATE INDEX IF NOT EXISTS idx_history_query ON history(query)")
     db("CREATE INDEX IF NOT EXISTS idx_fav_user ON favorites(user_id)")
+    fav_columns = [row[1] for row in db("PRAGMA table_info(favorites)", fetch="all")]
+    for column in ("file_id", "title", "performer"):          # теперь в избранном хранится сам трек, а не только запрос
+        if column not in fav_columns:
+            db(f"ALTER TABLE favorites ADD COLUMN {column} TEXT")
     # переходы по рекламным ссылкам: один пользователь учитывается один раз на ссылку
     db("""CREATE TABLE IF NOT EXISTS ref_joins (
             user_id INTEGER, code TEXT, ts TEXT, is_new INTEGER,
@@ -133,16 +191,31 @@ def init_db():
     # премиум-эмодзи: карта «обычное -> премиум» и общие настройки
     db("CREATE TABLE IF NOT EXISTS emoji_map (emoji TEXT PRIMARY KEY, custom_id TEXT, pack TEXT)")
     db("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)")
+    db("CREATE TABLE IF NOT EXISTS quiz_cache (key TEXT PRIMARY KEY, data TEXT, ts REAL)")      # кэш песен для викторины
     db("CREATE TABLE IF NOT EXISTS emoji_alts (emoji TEXT, custom_id TEXT, pack TEXT, ord INTEGER, PRIMARY KEY (emoji, custom_id))")
     db("""CREATE TABLE IF NOT EXISTS quiz_scores (
             chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER DEFAULT 0, wins INTEGER DEFAULT 0,
             PRIMARY KEY (chat_id, user_id))""")
 
 
+_known_users = {}          # user_id -> username: если не изменился, запись в базу не нужна
+
+
+def reset_caches():
+    """Сбрасывает кэши после восстановления базы из копии."""
+    _known_users.clear()
+    user_langs.clear()
+    _active_today['day'] = None
+
+
 def add_user(user_id, username, lang_code=None):
-    date = datetime.datetime.now().strftime("%Y-%m-%d")
-    db("INSERT INTO users (user_id, username, join_date) VALUES (?, ?, ?) "
-       "ON CONFLICT(user_id) DO UPDATE SET username = excluded.username", (user_id, username, date))
+    if user_id not in _known_users or _known_users[user_id] != username:
+        date = datetime.datetime.now().strftime("%Y-%m-%d")
+        db("INSERT INTO users (user_id, username, join_date) VALUES (?, ?, ?) "
+           "ON CONFLICT(user_id) DO UPDATE SET username = excluded.username", (user_id, username, date))
+        if len(_known_users) > 50000:
+            _known_users.clear()
+        _known_users[user_id] = username
     if lang_code is not None:
         ensure_lang(user_id, lang_code)
     touch_activity(user_id)
@@ -269,8 +342,9 @@ def save_to_history(user_id, query):
 
 def save_search(user_id, query):
     db("INSERT INTO search_log (user_id, query, ts) VALUES (?, ?, ?)", (user_id, query[:150], now_str()))
-    db("DELETE FROM search_log WHERE user_id = ? AND id NOT IN "
-       "(SELECT id FROM search_log WHERE user_id = ? ORDER BY id DESC LIMIT 100)", (user_id, user_id))
+    if random.random() < 0.1:                                  # чистим старое не при каждом поиске, а примерно раз в десять
+        db("DELETE FROM search_log WHERE user_id = ? AND id NOT IN "
+           "(SELECT id FROM search_log WHERE user_id = ? ORDER BY id DESC LIMIT 100)", (user_id, user_id))
 
 
 def get_stats(user_id):
@@ -282,11 +356,15 @@ def get_history(user_id):
     return [row[0] for row in rows]
 
 
-def add_to_favorites(user_id, query):
-    exists = db("SELECT 1 FROM favorites WHERE user_id = ? AND query = ?", (user_id, query), "one")
-    if exists:
+def add_to_favorites(user_id, query, file_id=None, title=None, performer=None):
+    """Добавляет песню. Возвращает False, если она уже была (при этом дописываем file_id, если его не хватало)."""
+    row = db("SELECT id, file_id FROM favorites WHERE user_id = ? AND query = ?", (user_id, query), "one")
+    if row:
+        if file_id and not row[1]:
+            db("UPDATE favorites SET file_id = ?, title = ?, performer = ? WHERE id = ?", (file_id, title, performer, row[0]))
         return False
-    db("INSERT INTO favorites (user_id, query) VALUES (?, ?)", (user_id, query))
+    db("INSERT INTO favorites (user_id, query, file_id, title, performer) VALUES (?, ?, ?, ?, ?)",
+       (user_id, query, file_id, title, performer))
     return True
 
 
@@ -295,8 +373,38 @@ def get_favorites(user_id):
     return [row[0] for row in rows]
 
 
+def count_favorites(user_id):
+    return db("SELECT COUNT(*) FROM favorites WHERE user_id = ?", (user_id,), "one")[0]
+
+
+def favorites_page(user_id, offset, limit):
+    return db("SELECT id, query, file_id, title, performer FROM favorites WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+              (user_id, limit, offset), "all")
+
+
+def favorites_all(user_id, limit=500):
+    return favorites_page(user_id, 0, limit)
+
+
+def get_favorite(fav_id, user_id):
+    return db("SELECT id, query, file_id, title, performer FROM favorites WHERE id = ? AND user_id = ?", (fav_id, user_id), "one")
+
+
+def delete_favorite(fav_id, user_id):
+    db("DELETE FROM favorites WHERE id = ? AND user_id = ?", (fav_id, user_id))
+
+
+def set_favorite_file(fav_id, file_id, title, performer):
+    db("UPDATE favorites SET file_id = ?, title = COALESCE(?, title), performer = COALESCE(?, performer) WHERE id = ?",
+       (file_id, title, performer, fav_id))
+
+
 def clear_favorites(user_id):
     db("DELETE FROM favorites WHERE user_id = ?", (user_id,))
+
+
+def rename_playlist(user_id, pid, name):
+    return db_write("UPDATE playlists SET name = ? WHERE id = ? AND owner_id = ? AND chat_id IS NULL", (name[:40], pid, user_id)) > 0
 
 
 def get_global_top():
@@ -375,13 +483,10 @@ def backup_db_copy():
 
 
 def db_insert(sql, params=()):
-    conn = sqlite3.connect(DB_FILE, timeout=10)
-    try:
-        cur = conn.execute(sql, params)
-        conn.commit()
-        return cur.lastrowid
-    finally:
-        conn.close()
+    conn = _conn()
+    cur = conn.execute(sql, params)
+    conn.commit()
+    return cur.lastrowid
 
 
 def pl_row(pid):

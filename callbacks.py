@@ -17,7 +17,9 @@ from errors import report_error, user_ctx
 from helpers import apply_user_commands, h, safe_edit, short, tail_log
 from keyboards import back_to_profile_markup, get_main_menu, lang_markup, profile_view
 from lyrics import get_lyrics
-from playlists import add_track_result_text, create_and_add, pl_can_remove, pl_can_view, playlist_view, playlists_view, send_playlist_tracks
+from favorites import favorites_view, handle_favorites_callback
+from playlists import (add_track_result_text, create_and_add, open_markup, pl_can_remove, pl_can_view, playlist_page_tracks,
+                       playlist_view, playlists_view, send_playlist_tracks)
 from search import generate_search_message, search_music
 from suggestions import send_suggestions
 from texts import DEFAULT_LANG, TEXTS, tl
@@ -111,7 +113,8 @@ def handle_feature_callback(call, data):
                 return True
             pid = group_playlist(chat_id, user_id)
             result = add_track_to_playlist(pid, track['file_id'], track['title'], track['performer'], user_id)
-            bot.send_message(chat_id, add_track_result_text(lang, result, tl(lang, 'gpl_name')), parse_mode='HTML')
+            bot.send_message(chat_id, add_track_result_text(lang, result, tl(lang, 'gpl_name')), parse_mode='HTML',
+                             reply_markup=open_markup(lang, pid))
         elif kind == "pladd":
             rows = user_playlists(user_id)
             if not rows:
@@ -129,7 +132,8 @@ def handle_feature_callback(call, data):
                 bot.send_message(chat_id, tl(lang, 'pl_not_yours'))
                 return True
             result = add_track_to_playlist(pid, track['file_id'], track['title'], track['performer'], user_id)
-            bot.send_message(chat_id, add_track_result_text(lang, result, pl['name']), parse_mode='HTML')
+            bot.send_message(chat_id, add_track_result_text(lang, result, pl['name']), parse_mode='HTML',
+                             reply_markup=open_markup(lang, pid))
             if result == 'ok':
                 check_achievements(user_id, chat_id)
         else:   # plnew
@@ -156,8 +160,8 @@ def handle_feature_callback(call, data):
         if not pl_can_view(user_id, chat_id, pl):
             bot.send_message(chat_id, tl(lang, 'pl_not_yours'))
             return True
-        if action == "open":
-            text, markup = playlist_view(user_id, pid, int(parts[3]))
+        if action in ("open", "edit"):
+            text, markup = playlist_view(user_id, pid, int(parts[3]), edit=(action == "edit"))
             safe_edit(text, chat_id, message_id, markup)
         elif action == "play":
             row = db("SELECT file_id, title, performer FROM playlist_tracks WHERE id = ? AND playlist_id = ?",
@@ -171,15 +175,25 @@ def handle_feature_callback(call, data):
                     report_error("Отправка трека из плейлиста", e, user_ctx(user))
         elif action == "rm":
             tid = int(parts[3])
+            page = int(parts[4]) if len(parts) > 4 else 0           # старые кнопки были без номера страницы
             row = db("SELECT added_by FROM playlist_tracks WHERE id = ? AND playlist_id = ?", (tid, pid), "one")
             if row and pl_can_remove(user_id, chat_id, pl, row[0]):
                 db("DELETE FROM playlist_tracks WHERE id = ?", (tid,))
-                text, markup = playlist_view(user_id, pid, 0)
+                text, markup = playlist_view(user_id, pid, page, edit=True)
                 safe_edit(text, chat_id, message_id, markup)
             elif row:
                 bot.send_message(chat_id, tl(lang, 'pl_no_rights'))
+        elif action == "pg":
+            tracks = playlist_page_tracks(pid, int(parts[3]))
+            threading.Thread(target=send_playlist_tracks, args=(chat_id, user, pid), kwargs={'tracks': tracks}, daemon=True).start()
         elif action == "all":
             threading.Thread(target=send_playlist_tracks, args=(chat_id, user, pid), daemon=True).start()
+        elif action == "shuf":
+            threading.Thread(target=send_playlist_tracks, args=(chat_id, user, pid), kwargs={'limit': 10, 'shuffle': True},
+                             daemon=True).start()
+        elif action == "ren" and pl['chat_id'] is None:
+            waiting[user_id] = {'action': 'pl_rename', 'pid': pid, 'ts': time.time()}
+            bot.send_message(chat_id, tl(lang, 'pl_ask_rename'))
         elif action == "delask" and pl['chat_id'] is None:
             markup = types.InlineKeyboardMarkup()
             markup.row(types.InlineKeyboardButton(tl(lang, 'pl_yes'), callback_data=f"pl_delyes_{pid}"),
@@ -237,7 +251,8 @@ def callback_inline(call):
 
     try:
         # --- плейлист по ссылке, статистика, восстановление базы ---
-        if handle_bulk_callback(call, data) or handle_stats_callback(call, data) or handle_restore_callback(call, data):
+        if (handle_favorites_callback(call, data) or handle_bulk_callback(call, data) or handle_stats_callback(call, data)
+                or handle_restore_callback(call, data)):
             return
 
         # --- плейлисты, исполнители, подписки, подборки, достижения, язык ---
@@ -320,7 +335,8 @@ def callback_inline(call):
             if parts[0] == "lyrics":
                 send_lyrics(chat_id, call.message, track, user_id)
             elif parts[0] == "fav":
-                added = add_to_favorites(user_id, f"{track['performer']} - {track['title']}")
+                added = add_to_favorites(user_id, f"{track['performer']} - {track['title']}",
+                                         track.get('file_id'), track['title'], track['performer'])
                 bot.send_message(chat_id, tl(lang, 'fav_added' if added else 'fav_exists'))
             else:
                 action = parts[1]
@@ -338,14 +354,11 @@ def callback_inline(call):
             body = "\n".join(f"• {h(short(item or 'Unknown', 80))}" for item in history) if history else tl(lang, 'empty')
             safe_edit(f"{tl(lang, 'history_title')}\n\n{body}", chat_id, message_id, back_to_profile_markup(user_id=user_id))
         elif data == "show_favorites":
-            favs = get_favorites(user_id)
-            body = "\n".join(f"• {h(short(item, 80))}" for item in favs) if favs else tl(lang, 'favs_empty')
-            clear_button = types.InlineKeyboardButton(tl(lang, 'clear'), callback_data="clear_favorites") if favs else None
-            safe_edit(f"{tl(lang, 'favs_title')}\n\n{body}", chat_id, message_id,
-                      back_to_profile_markup(clear_button, user_id))
+            text, markup = favorites_view(user_id, 0, False)
+            safe_edit(text, chat_id, message_id, markup)
         elif data == "clear_favorites":
-            clear_favorites(user_id)
-            safe_edit(tl(lang, 'favs_cleared'), chat_id, message_id, back_to_profile_markup(user_id=user_id))
+            text, markup = favorites_view(user_id, 0, True)
+            safe_edit(text, chat_id, message_id, markup)
     except Exception as e:
         print(f"[CALLBACK] {data}: {e}")
         report_error(f"Кнопка {data[:30]}", e, user_ctx(call.from_user))
