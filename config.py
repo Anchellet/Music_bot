@@ -28,6 +28,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 DB_FILE = os.path.join(DATA_DIR, "music_bot.db")
 
+DB_WAL = DB_FILE + "-wal"        # файл журнала SQLite (режим WAL)
 
 LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 
