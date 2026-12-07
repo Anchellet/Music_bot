@@ -24,6 +24,9 @@ from search import generate_search_message, search_music
 from suggestions import send_suggestions
 from texts import DEFAULT_LANG, TEXTS, tl
 from quiz import handle_quiz_callback
+from duels import handle_duel_callback
+from recap import handle_recap_callback
+from similar import send_similar
 from stats import handle_stats_callback, send_stats
 from tracks import get_track, register_track
 
@@ -83,6 +86,18 @@ def handle_feature_callback(call, data):
         return True
     if data in ("sg_refresh",):
         threading.Thread(target=send_suggestions, args=(chat_id, user, message_id, True), daemon=True).start()
+        return True
+
+    # --- похожие треки ---
+    if data.startswith("sim_"):
+        _, req_user, msg_id = data.split("_")
+        if str(user_id) != req_user:
+            return True
+        track = get_track(user_id, int(msg_id))
+        if not track:
+            bot.send_message(chat_id, tl(lang, 'expired_track'))
+            return True
+        threading.Thread(target=send_similar, args=(chat_id, user, track), daemon=True).start()
         return True
 
     # --- информация об исполнителе из меню трека ---
@@ -231,6 +246,14 @@ def callback_inline(call):
             print(f"[ВИКТОРИНА КНОПКА] {e}")
             report_error("Викторина: кнопка", e, user_ctx(call.from_user))
         return
+    if call.data and call.data.startswith("du_"):
+        # дуэли сами отвечают на нажатие (подсказки «Верно!», «Не то»)
+        try:
+            handle_duel_callback(call, call.data)
+        except Exception as e:
+            print(f"[ДУЭЛЬ КНОПКА] {e}")
+            report_error("Дуэль: кнопка", e, user_ctx(call.from_user))
+        return
     if call.data == "inline_wait":
         try:
             bot.answer_callback_query(call.id, "⏳ Трек загружается, подожди немного")
@@ -252,7 +275,7 @@ def callback_inline(call):
     try:
         # --- плейлист по ссылке, статистика, восстановление базы ---
         if (handle_favorites_callback(call, data) or handle_bulk_callback(call, data) or handle_stats_callback(call, data)
-                or handle_restore_callback(call, data)):
+                or handle_restore_callback(call, data) or handle_recap_callback(call, data)):
             return
 
         # --- плейлисты, исполнители, подписки, подборки, достижения, язык ---

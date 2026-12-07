@@ -1,4 +1,5 @@
 """Музыкальная викторина: угадай песню по 30-секундному отрывку. Группы и личные чаты, автовикторины по расписанию."""
+import datetime
 import itertools
 import json
 import random
@@ -10,10 +11,11 @@ from io import BytesIO
 import requests
 from telebot import types
 
-from achievements import bump
+from achievements import bump, check_achievements
 from artists import HTTP_HEADERS, deezer
 from config import (QUIZ_ENABLED, QUIZ_FREQUENCIES, QUIZ_ROUND_SEC, QUIZ_SERIES, bot, pool, quiz_active, quiz_rounds)
-from database import (add_quiz_points, db, get_chat_settings, get_lang, quiz_top, set_chat_settings, touch_chat, add_user)
+from database import (add_counter, add_quiz_points, add_user, db, get_chat_settings, get_kv, get_lang, quiz_top, season_bounds,
+                      season_key, season_place, season_top, set_chat_settings, set_kv, touch_chat)
 from errors import report_error
 from helpers import _norm, h, safe_edit, short
 from playlists import is_chat_admin
@@ -448,7 +450,8 @@ def panel_text(lang, settings):
 
 def panel_markup(lang, settings):
     markup = types.InlineKeyboardMarkup()
-    markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_play'), callback_data="qs_play"))
+    markup.row(types.InlineKeyboardButton(tl(lang, 'qz_btn_play'), callback_data="qs_play"),
+               types.InlineKeyboardButton(tl(lang, 'qz_btn_duel'), callback_data="du_new"))
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_auto_on' if settings['quiz_enabled'] else 'qz_btn_auto_off'),
                                           callback_data="qs_toggle"))
     buttons = [types.InlineKeyboardButton(("• " if hours == settings['quiz_every'] else "") + tl(lang, 'qz_hours', n=hours),
@@ -469,7 +472,37 @@ def show_panel(chat_id, user, edit_id=None):
         bot.send_message(chat_id, text, parse_mode='HTML', reply_markup=markup)
 
 
-def top_text(chat_id, user_id, lang):
+def top_markup(lang, season=True):
+    markup = types.InlineKeyboardMarkup()
+    markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_alltime') if season else tl(lang, 'qz_btn_season'),
+                                          callback_data="qs_topa" if season else "qs_tops"))
+    return markup
+
+
+def top_text(chat_id, user_id, lang, season=True):
+    """Рейтинг сезона (по умолчанию) или за всё время."""
+    if not season:
+        return _alltime_text(chat_id, user_id, lang)
+    scope = None if chat_id > 0 else chat_id
+    key = season_key()
+    start, end = season_bounds(key)
+    left = (end - datetime.date.today()).days + 1
+    head = tl(lang, 'qz_season_title', period=f"{start:%d.%m}–{end:%d.%m}", left=tl(lang, 'qz_season_left', n=left))
+    rows = season_top(scope, key, 10)
+    if not rows:
+        return head + "\n\n" + tl(lang, 'qz_season_empty')
+    medals = ["🥇", "🥈", "🥉"]
+    lines = [head, ""]
+    for i, (uid, name, points, wins) in enumerate(rows):
+        mark = medals[i] if i < 3 else f"{i + 1}."
+        you = " ←" if uid == user_id else ""
+        lines.append(f"{mark} {h(name or tl(lang, 'qz_player'))} — {points}{you}")
+    place = season_place(user_id, scope, key)
+    lines.append("\n" + (tl(lang, 'qz_season_you', place=place[0], points=place[1]) if place else tl(lang, 'qz_season_none')))
+    return "\n".join(lines)
+
+
+def _alltime_text(chat_id, user_id, lang):
     private = chat_id > 0
     rows = quiz_top(None if private else chat_id, 10)
     if not rows:
@@ -540,7 +573,12 @@ def handle_quiz_callback(call, data):
         return True
     if data == "qs_top":
         popup()
-        bot.send_message(chat_id, top_text(chat_id, user.id, lang), parse_mode='HTML')
+        bot.send_message(chat_id, top_text(chat_id, user.id, lang), parse_mode='HTML', reply_markup=top_markup(lang, True))
+        return True
+    if data in ("qs_tops", "qs_topa"):
+        popup()
+        season = data == "qs_tops"
+        safe_edit(top_text(chat_id, user.id, lang, season), chat_id, message_id, top_markup(lang, season))
         return True
     if group and not is_chat_admin(chat_id, user.id):
         popup(tl(lang, 'qz_only_admins'), alert=True)
@@ -627,7 +665,9 @@ def quiz_top_command(message):
         return
     add_user(user.id, user.username, user.language_code)
     touch_chat(message.chat)
-    bot.send_message(message.chat.id, top_text(message.chat.id, user.id, get_lang(user.id)), parse_mode='HTML')
+    lang = get_lang(user.id)
+    bot.send_message(message.chat.id, top_text(message.chat.id, user.id, lang), parse_mode='HTML',
+                     reply_markup=top_markup(lang, True))
 
 
 # =====================================================================
@@ -656,6 +696,61 @@ def quiz_tick():
         time.sleep(1)
 
 
+# =====================================================================
+#  СМЕНА СЕЗОНА: итоги в группах и личные сообщения игрокам
+# =====================================================================
+def announce_season(season):
+    start, end = season_bounds(season)
+    period = f"{start:%d.%m}–{end:%d.%m}"
+    medals = ["🥇", "🥈", "🥉"]
+    groups = db("SELECT DISTINCT chat_id FROM quiz_season_scores WHERE season = ? AND chat_id < 0 AND points > 0", (season,), "all")
+    for (chat_id,) in groups:
+        try:
+            rows = season_top(chat_id, season, 3)
+            if not rows:
+                continue
+            lang = get_chat_settings(chat_id)['lang'] or 'ru'
+            rest = "".join(f"\n{medals[i]} {h(name or tl(lang, 'qz_player'))} — {points}" for i, (_, name, points, _) in enumerate(rows) if i)
+            champ = rows[0]
+            bot.send_message(chat_id, tl(lang, 'qz_season_end_group', period=period, name=h(champ[1] or tl(lang, 'qz_player')),
+                                         points=champ[2], rest=("\n" + rest) if rest else ""), parse_mode='HTML')
+            if len(season_top(chat_id, season, 2)) >= 2:           # чемпионство засчитываем, только если играл кто-то ещё
+                add_counter(champ[0], 'quiz_champ')
+                check_achievements(champ[0], chat_id)
+        except Exception as e:
+            print(f"[СЕЗОН ГРУППА {chat_id}] {e}")
+        time.sleep(0.5)
+    players = db("SELECT user_id, MAX(name), SUM(points) FROM quiz_season_scores WHERE season = ? AND chat_id > 0 "
+                 "GROUP BY user_id HAVING SUM(points) > 0 ORDER BY SUM(points) DESC", (season,), "all")
+    if not players:
+        return
+    champ = players[0]
+    for place, (uid, name, points) in enumerate(players, 1):
+        try:
+            lang = get_lang(uid)
+            bot.send_message(uid, tl(lang, 'qz_season_end_user', period=period, place=place, total=len(players), points=points,
+                                     champ=h(champ[1] or tl(lang, 'qz_player'))), parse_mode='HTML')
+        except Exception as e:
+            print(f"[СЕЗОН ЛИЧНО {uid}] {e}")
+        time.sleep(0.1)
+    if len(players) >= 2:
+        try:
+            add_counter(champ[0], 'quiz_champ')
+            check_achievements(champ[0], champ[0])
+        except Exception as e:
+            print(f"[СЕЗОН ЧЕМПИОН] {e}")
+
+
+def check_season_rollover():
+    """Первый запуск только запоминает сезон; при смене недели объявляет итоги прошлого сезона."""
+    current, last = season_key(), get_kv('quiz_season')
+    if last == current:
+        return
+    set_kv('quiz_season', current)
+    if last:
+        threading.Thread(target=announce_season, args=(last,), daemon=True).start()
+
+
 def quiz_scheduler():
     time.sleep(90)
     try:
@@ -664,6 +759,7 @@ def quiz_scheduler():
         print(f"[ВИКТОРИНА ПРОГРЕВ] {e}")
     while True:
         try:
+            check_season_rollover()
             quiz_tick()
         except Exception as e:
             print(f"[ВИКТОРИНА] {e}")

@@ -196,6 +196,19 @@ def init_db():
     db("""CREATE TABLE IF NOT EXISTS quiz_scores (
             chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER DEFAULT 0, wins INTEGER DEFAULT 0,
             PRIMARY KEY (chat_id, user_id))""")
+    # сезоны викторины (неделя = сезон): очки отдельно по каждому сезону
+    db("""CREATE TABLE IF NOT EXISTS quiz_season_scores (
+            season TEXT, chat_id INTEGER, user_id INTEGER, name TEXT, points INTEGER DEFAULT 0, wins INTEGER DEFAULT 0,
+            PRIMARY KEY (season, chat_id, user_id))""")
+    # дуэли: s - счёт, t - суммарное время ответов, i - сколько вопросов пройдено, q - когда отправлен текущий вопрос (0, если нет),
+    # f - доиграл ли, m - id сообщения с текущим вопросом; цифра 1 или 2 в конце - игрок
+    db("""CREATE TABLE IF NOT EXISTS duels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, p1 INTEGER, p1_name TEXT, p2 INTEGER, p2_name TEXT,
+            status TEXT, ts REAL, data TEXT,
+            s1 INTEGER DEFAULT 0, s2 INTEGER DEFAULT 0, t1 REAL DEFAULT 0, t2 REAL DEFAULT 0,
+            i1 INTEGER DEFAULT 0, i2 INTEGER DEFAULT 0, q1 REAL DEFAULT 0, q2 REAL DEFAULT 0,
+            f1 INTEGER DEFAULT 0, f2 INTEGER DEFAULT 0, m1 INTEGER, m2 INTEGER)""")
+    db("CREATE INDEX IF NOT EXISTS idx_duels_status ON duels(status)")
 
 
 _known_users = {}          # user_id -> username: если не изменился, запись в базу не нужна
@@ -267,6 +280,9 @@ def add_quiz_points(chat_id, user_id, name, points, win=1):
     db("INSERT INTO quiz_scores (chat_id, user_id, name, points, wins) VALUES (?, ?, ?, ?, ?) "
        "ON CONFLICT(chat_id, user_id) DO UPDATE SET points = points + excluded.points, wins = wins + excluded.wins, "
        "name = excluded.name", (chat_id, user_id, (name or '')[:40], points, win))
+    db("INSERT INTO quiz_season_scores (season, chat_id, user_id, name, points, wins) VALUES (?, ?, ?, ?, ?, ?) "
+       "ON CONFLICT(season, chat_id, user_id) DO UPDATE SET points = points + excluded.points, wins = wins + excluded.wins, "
+       "name = excluded.name", (season_key(), chat_id, user_id, (name or '')[:40], points, win))
 
 
 def quiz_top(chat_id=None, limit=10):
@@ -276,6 +292,55 @@ def quiz_top(chat_id=None, limit=10):
                   "ORDER BY SUM(points) DESC LIMIT ?", (limit,), "all")
     return db("SELECT user_id, name, points, wins FROM quiz_scores WHERE chat_id = ? ORDER BY points DESC LIMIT ?",
               (chat_id, limit), "all")
+
+
+def season_key(day=None):
+    """Сезон викторины = неделя (с понедельника): ключ вида 2026-W50."""
+    iso = (day or datetime.date.today()).isocalendar()
+    return f"{iso[0]}-W{iso[1]:02d}"
+
+
+def season_bounds(key=None):
+    """(понедельник, воскресенье) сезона."""
+    year, week = (key or season_key()).split("-W")
+    start = datetime.date.fromisocalendar(int(year), int(week), 1)
+    return start, start + datetime.timedelta(days=6)
+
+
+def season_top(chat_id=None, season=None, limit=10):
+    """Рейтинг сезона: по одной группе или (chat_id=None) по всем игрокам вместе."""
+    season = season or season_key()
+    if chat_id is None:
+        return db("SELECT user_id, MAX(name), SUM(points), SUM(wins) FROM quiz_season_scores WHERE season = ? "
+                  "GROUP BY user_id HAVING SUM(points) > 0 ORDER BY SUM(points) DESC, SUM(wins) DESC LIMIT ?",
+                  (season, limit), "all")
+    return db("SELECT user_id, name, points, wins FROM quiz_season_scores WHERE season = ? AND chat_id = ? AND points > 0 "
+              "ORDER BY points DESC, wins DESC LIMIT ?", (season, chat_id, limit), "all")
+
+
+def season_place(user_id, chat_id=None, season=None):
+    """(место, очки, всего игроков) в рейтинге сезона или None, если человек ещё не играл."""
+    season = season or season_key()
+    if chat_id is None:
+        own = db("SELECT SUM(points) FROM quiz_season_scores WHERE season = ? AND user_id = ?", (season, user_id), "one")
+        points = own[0] if own and own[0] else 0
+        if points <= 0:
+            return None
+        better = db("SELECT COUNT(*) FROM (SELECT user_id FROM quiz_season_scores WHERE season = ? GROUP BY user_id "
+                    "HAVING SUM(points) > ?)", (season, points), "one")[0]
+        total = db("SELECT COUNT(*) FROM (SELECT user_id FROM quiz_season_scores WHERE season = ? GROUP BY user_id "
+                   "HAVING SUM(points) > 0)", (season,), "one")[0]
+    else:
+        own = db("SELECT points FROM quiz_season_scores WHERE season = ? AND chat_id = ? AND user_id = ?",
+                 (season, chat_id, user_id), "one")
+        points = own[0] if own and own[0] else 0
+        if points <= 0:
+            return None
+        better = db("SELECT COUNT(*) FROM quiz_season_scores WHERE season = ? AND chat_id = ? AND points > ?",
+                    (season, chat_id, points), "one")[0]
+        total = db("SELECT COUNT(*) FROM quiz_season_scores WHERE season = ? AND chat_id = ? AND points > 0",
+                   (season, chat_id), "one")[0]
+    return better + 1, points, total
 
 
 def get_kv(key, default=None):

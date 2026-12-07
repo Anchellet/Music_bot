@@ -74,6 +74,8 @@ _T = {
         "<b>🎮 Ещё</b>\n"
         "💡 «Что послушать»: подборка по твоим поискам\n"
         "🎮 «Викторина» или /quiz: угадай песню по отрывку\n"
+        "⚔️ /duel: вызови друга на музыкальную дуэль\n"
+        "📊 /recap: итоги недели и месяца\n"
         "⚡ В любом чате: набери {bot} и название\n\n"
         "<b>👥 В группах</b>\n"
         "/song название: найти трек\n/artist имя: об исполнителе\n"
@@ -96,6 +98,8 @@ _T = {
         "<b>🎮 More</b>\n"
         "💡 «What to listen to»: picks based on your searches\n"
         "🎮 «Quiz» or /quiz: guess a song from a clip\n"
+        "⚔️ /duel: challenge a friend to a music duel\n"
+        "📊 /recap: your week and month in music\n"
         "⚡ In any chat: type {bot} and a song name\n\n"
         "<b>👥 In groups</b>\n"
         "/song name: find a track\n/artist name: artist info\n"
@@ -118,6 +122,8 @@ _T = {
         "<b>🎮 Ще</b>\n"
         "💡 «Що послухати»: добірка за твоїми пошуками\n"
         "🎮 «Вікторина» або /quiz: вгадай пісню за уривком\n"
+        "⚔️ /duel: клич друга на музичну дуель\n"
+        "📊 /recap: підсумки тижня і місяця\n"
         "⚡ У будь-якому чаті: набери {bot} і назву\n\n"
         "<b>👥 У групах</b>\n"
         "/song назва: знайти трек\n/artist ім'я: про виконавця\n"
@@ -477,9 +483,9 @@ _T = {
     'qz_download': ("⬇️ Скачать этот трек", "⬇️ Download this track", "⬇️ Завантажити цей трек"),
     'qz_final': ("🏁 <b>Игра окончена!</b>\nПравильных ответов: <b>{score} из {total}</b>", "🏁 <b>Game over!</b>\nCorrect answers: <b>{score} of {total}</b>",
                  "🏁 <b>Гру закінчено!</b>\nПравильних відповідей: <b>{score} з {total}</b>"),
-    'qz_panel': ("🎮 <b>Викторина</b>\n\nУгадывай известные песни по 30-секундным отрывкам.\n\n{status}\n\nЧастота автовикторин:",
-                 "🎮 <b>Music quiz</b>\n\nGuess well-known songs from 30-second clips.\n\n{status}\n\nAuto-quiz frequency:",
-                 "🎮 <b>Музична вікторина</b>\n\nВгадуй відомі пісні за 30-секундними уривками.\n\n{status}\n\nЧастота автовікторин:"),
+    'qz_panel': ("🎮 <b>Викторина</b>\n\nУгадывай известные песни по 30-секундным отрывкам.\n🏆 Каждую неделю новый сезон с рейтингом, а ещё можно бросить вызов другу: ⚔️ Дуэль.\n\n{status}\n\nЧастота автовикторин:",
+                 "🎮 <b>Music quiz</b>\n\nGuess well-known songs from 30-second clips.\n🏆 A new season with its own ranking starts every week, and you can challenge a friend: ⚔️ Duel.\n\n{status}\n\nAuto-quiz frequency:",
+                 "🎮 <b>Музична вікторина</b>\n\nВгадуй відомі пісні за 30-секундними уривками.\n🏆 Кожного тижня новий сезон з рейтингом, а ще можна кинути виклик другові: ⚔️ Дуель.\n\n{status}\n\nЧастота автовікторин:"),
     'qz_status_on': ("🔔 Автовикторины: <b>включены</b>, {freq}", "🔔 Auto-quizzes: <b>on</b>, {freq}", "🔔 Автовікторини: <b>увімкнені</b>, {freq}"),
     'qz_status_off': ("🔕 Автовикторины: <b>выключены</b>", "🔕 Auto-quizzes: <b>off</b>", "🔕 Автовікторини: <b>вимкнені</b>"),
     'qz_freq_text': ("раз в {n} ч", "every {n} h", "раз на {n} год"),
@@ -541,6 +547,149 @@ _T = {
                        "Формат: /quizevery 3 (раз на 3 години, можна від 1 до 72). /quizevery off: вимкнути автовікторини."),
     'qz_every_set': ("🔔 Готово: автовикторины включены, {freq}.", "🔔 Done: auto-quizzes are on, {freq}.", "🔔 Готово: автовікторини увімкнено, {freq}."),
     'qz_every_off': ("🔕 Автовикторины выключены.", "🔕 Auto-quizzes are off.", "🔕 Автовікторини вимкнено."),
+
+    # --- сезоны викторины ---
+    'qz_btn_duel': ("⚔️ Дуэль", "⚔️ Duel", "⚔️ Дуель"),
+    'qz_btn_season': ("🏆 Сезон", "🏆 Season", "🏆 Сезон"),
+    'qz_btn_alltime': ("🏅 За всё время", "🏅 All time", "🏅 За весь час"),
+    'qz_season_title': ("🏆 <b>Сезон викторины</b>\n📅 {period} · {left}", "🏆 <b>Quiz season</b>\n📅 {period} · {left}",
+                        "🏆 <b>Сезон вікторини</b>\n📅 {period} · {left}"),
+    'qz_season_left': ("осталось дней: {n}", "days left: {n}", "залишилось днів: {n}"),
+    'qz_season_you': ("Ты: <b>{place}-е место</b> · {points} очк.", "You: <b>#{place}</b> · {points} pts",
+                      "Ти: <b>{place}-те місце</b> · {points} очк."),
+    'qz_season_none': ("Ты пока не играл в этом сезоне. Начни: /quiz", "You haven't played this season yet. Start with /quiz",
+                       "Ти ще не грав цього сезону. Почни: /quiz"),
+    'qz_season_empty': ("В этом сезоне пока никто не играл. Начни: /quiz", "Nobody has played this season yet. Start with /quiz",
+                        "Цього сезону ще ніхто не грав. Почни: /quiz"),
+    'qz_season_end_group': ("🏁 <b>Сезон викторины завершён</b> ({period})\n\n🥇 Чемпион: <b>{name}</b> — {points} очк.{rest}\n\nНовый сезон уже идёт!",
+                            "🏁 <b>The quiz season is over</b> ({period})\n\n🥇 Champion: <b>{name}</b> — {points} pts{rest}\n\nA new season has already started!",
+                            "🏁 <b>Сезон вікторини завершено</b> ({period})\n\n🥇 Чемпіон: <b>{name}</b> — {points} очк.{rest}\n\nНовий сезон уже триває!"),
+    'qz_season_end_user': ("🏁 <b>Сезон викторины завершён</b> ({period})\n\nТвоё место: <b>{place} из {total}</b> · {points} очк.\n🥇 Чемпион сезона: <b>{champ}</b>\n\nНовый сезон уже идёт: /quiz",
+                           "🏁 <b>The quiz season is over</b> ({period})\n\nYour place: <b>{place} of {total}</b> · {points} pts\n🥇 Season champion: <b>{champ}</b>\n\nA new season has already started: /quiz",
+                           "🏁 <b>Сезон вікторини завершено</b> ({period})\n\nТвоє місце: <b>{place} з {total}</b> · {points} очк.\n🥇 Чемпіон сезону: <b>{champ}</b>\n\nНовий сезон уже триває: /quiz"),
+
+    # --- дуэли ---
+    'du_preparing': ("⚔️ Готовлю вопросы для дуэли…", "⚔️ Preparing duel questions…", "⚔️ Готую питання для дуелі…"),
+    'du_ready': ("⚔️ <b>Дуэль готова!</b>\n{n} вопросов, на каждый {sec} сек. Побеждает тот, кто угадает больше песен, при равенстве — кто быстрее.\n\n"
+                 "Отправь вызов другу кнопкой ниже или перешли ему ссылку:\n{link}",
+                 "⚔️ <b>The duel is ready!</b>\n{n} questions, {sec} sec each. Whoever guesses more songs wins; on a tie, the faster one.\n\n"
+                 "Send the challenge to a friend with the button below or forward this link:\n{link}",
+                 "⚔️ <b>Дуель готова!</b>\n{n} питань, по {sec} сек на кожне. Перемагає той, хто вгадає більше пісень, а за рівності — хто швидший.\n\n"
+                 "Надішли виклик другові кнопкою нижче або перешли йому посилання:\n{link}"),
+    'du_btn_share': ("📨 Отправить вызов", "📨 Send challenge", "📨 Надіслати виклик"),
+    'du_btn_cancel': ("✖️ Отменить вызов", "✖️ Cancel challenge", "✖️ Скасувати виклик"),
+    'du_btn_accept': ("⚔️ Принять вызов", "⚔️ Accept challenge", "⚔️ Прийняти виклик"),
+    'du_btn_rematch': ("🔁 Реванш", "🔁 Rematch", "🔁 Реванш"),
+    'du_group_challenge': ("⚔️ <b>{name} вызывает на музыкальную дуэль!</b>\n{n} вопросов, по {sec} сек на ответ. Побеждает тот, кто угадает больше песен.\n\n"
+                           "👇 Нажми, чтобы принять вызов",
+                           "⚔️ <b>{name} challenges you to a music duel!</b>\n{n} questions, {sec} sec per answer. Whoever guesses more songs wins.\n\n"
+                           "👇 Tap to accept the challenge",
+                           "⚔️ <b>{name} кличе на музичну дуель!</b>\n{n} питань, по {sec} сек на відповідь. Перемагає той, хто вгадає більше пісень.\n\n"
+                           "👇 Натисни, щоб прийняти виклик"),
+    'du_group_hint': ("\n\n⚠️ {name}, чтобы играть, сначала запусти бота: нажми кнопку ниже и «Старт».",
+                      "\n\n⚠️ {name}, to play, start the bot first: tap the button below and press Start.",
+                      "\n\n⚠️ {name}, щоб грати, спочатку запусти бота: натисни кнопку нижче й «Старт»."),
+    'du_inline_title': ("⚔️ Вызвать на музыкальную дуэль", "⚔️ Challenge to a music duel", "⚔️ Кликати на музичну дуель"),
+    'du_inline_desc': ("{n} вопросов: кто угадает больше песен", "{n} questions: who guesses more songs", "{n} питань: хто вгадає більше пісень"),
+    'du_inline_msg': ("⚔️ <b>{name} вызывает тебя на музыкальную дуэль!</b>\n{n} вопросов, по {sec} сек на ответ. Побеждает тот, кто угадает больше песен.\n\n"
+                      "👇 Нажми, чтобы принять вызов",
+                      "⚔️ <b>{name} challenges you to a music duel!</b>\n{n} questions, {sec} sec per answer. Whoever guesses more songs wins.\n\n"
+                      "👇 Tap to accept the challenge",
+                      "⚔️ <b>{name} кличе тебе на музичну дуель!</b>\n{n} питань, по {sec} сек на відповідь. Перемагає той, хто вгадає більше пісень.\n\n"
+                      "👇 Натисни, щоб прийняти виклик"),
+    'du_own_wait': ("⏳ Это твой вызов. Отправь его другу: дуэль начнётся, когда он согласится.",
+                    "⏳ This is your challenge. Send it to a friend: the duel starts once they accept.",
+                    "⏳ Це твій виклик. Надішли його другові: дуель почнеться, коли він погодиться."),
+    'du_gone': ("😕 Эта дуэль уже недоступна: возможно, её отменили или срок вышел. Создай новую: /duel",
+                "😕 This duel is no longer available: it may have been cancelled or expired. Create a new one: /duel",
+                "😕 Ця дуель уже недоступна: можливо, її скасували або строк вийшов. Створи нову: /duel"),
+    'du_taken': ("😕 В этой дуэли уже есть соперник. Создай свою: /duel", "😕 This duel already has an opponent. Create your own: /duel",
+                 "😕 У цій дуелі уже є суперник. Створи свою: /duel"),
+    'du_started': ("⚔️ <b>Дуэль: {me} против {opp}</b>\n{n} вопросов, по {sec} сек на ответ. Побеждает тот, кто угадает больше, при равенстве — кто быстрее.\n\n"
+                   "Играть можно в любое время: вы отвечаете на одни и те же вопросы по отдельности.",
+                   "⚔️ <b>Duel: {me} vs {opp}</b>\n{n} questions, {sec} sec per answer. Whoever guesses more wins; on a tie, the faster one.\n\n"
+                   "You can play any time: you each answer the same questions separately.",
+                   "⚔️ <b>Дуель: {me} проти {opp}</b>\n{n} питань, по {sec} сек на відповідь. Перемагає той, хто вгадає більше, а за рівності — хто швидший.\n\n"
+                   "Грати можна будь-коли: ви відповідаєте на одні й ті самі питання окремо."),
+    'du_question': ("⚔️ <b>Дуэль: вопрос {n} из {total}</b>\nВремя: {sec} сек. Выбери вариант 👇", "⚔️ <b>Duel: question {n} of {total}</b>\nTime: {sec} sec. Pick an option 👇",
+                    "⚔️ <b>Дуель: питання {n} з {total}</b>\nЧас: {sec} сек. Обери варіант 👇"),
+    'du_right': ("✅ Верно!\n🎵 {answer}", "✅ Correct!\n🎵 {answer}", "✅ Вірно!\n🎵 {answer}"),
+    'du_wrong': ("❌ Не угадал.\n🎵 {answer}", "❌ Wrong.\n🎵 {answer}", "❌ Не вгадав.\n🎵 {answer}"),
+    'du_timeout': ("⏰ Время вышло.\n🎵 {answer}", "⏰ Time's up.\n🎵 {answer}", "⏰ Час вийшов.\n🎵 {answer}"),
+    'du_running': ("▶️ Вопрос уже идёт: отвечай на него", "▶️ A question is already running: answer it", "▶️ Питання вже триває: відповідай на нього"),
+    'du_finished': ("Ты уже доиграл эту дуэль", "You've already finished this duel", "Ти вже дограв цю дуель"),
+    'du_wait_opp': ("🏁 <b>Ты ответил на все вопросы!</b>\nТвой результат: <b>{score} из {total}</b> ({time} с).\n⏳ Ждём соперника: {opp}. Я напишу, когда он закончит.",
+                    "🏁 <b>You've answered all the questions!</b>\nYour result: <b>{score} of {total}</b> ({time} s).\n⏳ Waiting for your opponent: {opp}. I'll message you when they finish.",
+                    "🏁 <b>Ти відповів на всі питання!</b>\nТвій результат: <b>{score} з {total}</b> ({time} с).\n⏳ Чекаємо суперника: {opp}. Я напишу, коли він закінчить."),
+    'du_result': ("{head}\n\n{me}: <b>{my_score} из {total}</b> · {my_time} с\n{opp}: <b>{opp_score} из {total}</b> · {opp_time} с",
+                  "{head}\n\n{me}: <b>{my_score} of {total}</b> · {my_time} s\n{opp}: <b>{opp_score} of {total}</b> · {opp_time} s",
+                  "{head}\n\n{me}: <b>{my_score} з {total}</b> · {my_time} с\n{opp}: <b>{opp_score} з {total}</b> · {opp_time} с"),
+    'du_result_win': ("🏆 <b>Ты победил!</b>", "🏆 <b>You won!</b>", "🏆 <b>Ти переміг!</b>"),
+    'du_result_lose': ("😔 <b>Победил соперник</b>", "😔 <b>Your opponent won</b>", "😔 <b>Переміг суперник</b>"),
+    'du_result_draw': ("🤝 <b>Ничья!</b>", "🤝 <b>It's a draw!</b>", "🤝 <b>Рівна гра!</b>"),
+    'du_bonus': ("+{pts} очка в рейтинг сезона", "+{pts} points in the season ranking", "+{pts} очка до рейтингу сезону"),
+    'du_expired_note': ("⌛ Дуэль закрыта по времени: кто-то не успел доиграть.",
+                        "⌛ The duel was closed on time: someone didn't finish.",
+                        "⌛ Дуель закрито за часом: хтось не встиг дограти."),
+    'du_rematch_msg': ("🔁 <b>{name} предлагает реванш!</b>\n{n} вопросов, по {sec} сек. Принимаешь?",
+                       "🔁 <b>{name} offers a rematch!</b>\n{n} questions, {sec} sec each. Accept?",
+                       "🔁 <b>{name} пропонує реванш!</b>\n{n} питань, по {sec} сек. Приймаєш?"),
+    'du_rematch_sent': ("🔁 Реванш отправлен сопернику. Напишу, когда он примет вызов.", "🔁 Rematch sent to your opponent. I'll message you when they accept.",
+                        "🔁 Реванш надіслано супернику. Напишу, коли він прийме виклик."),
+    'du_rematch_used': ("🔁 Реванш уже предложен", "🔁 Rematch already offered", "🔁 Реванш уже запропоновано"),
+    'du_cancelled': ("✖️ Вызов отменён.", "✖️ Challenge cancelled.", "✖️ Виклик скасовано."),
+    'du_too_many': ("⚔️ У тебя уже несколько открытых вызовов. Дождись ответа друзей или отмени лишние.",
+                    "⚔️ You already have several open challenges. Wait for your friends to answer or cancel some.",
+                    "⚔️ У тебе вже кілька відкритих викликів. Дочекайся відповіді друзів або скасуй зайві."),
+    'du_unreachable': ("⚠️ Не получилось написать сопернику: он, возможно, не запускал бота.",
+                       "⚠️ Couldn't message your opponent: they may not have started the bot.",
+                       "⚠️ Не вдалося написати супернику: він, можливо, не запускав бота."),
+
+    # --- похожие треки ---
+    'b_similar': ("🔮 Похожие", "🔮 Similar", "🔮 Схожі"),
+    'sim_wait': ("🔮 Подбираю похожее…", "🔮 Looking for similar tracks…", "🔮 Підбираю схоже…"),
+    'sim_title': ("🔮 <b>Похожее на «{track}»</b>\n\n{items}\n\n👇 Нажми на номер, чтобы найти трек",
+                  "🔮 <b>Similar to “{track}”</b>\n\n{items}\n\n👇 Tap a number to find the track",
+                  "🔮 <b>Схоже на «{track}»</b>\n\n{items}\n\n👇 Натисни на номер, щоб знайти трек"),
+    'sim_none': ("😕 Не нашёл похожих треков. Попробуй другой трек.", "😕 Couldn't find similar tracks. Try another track.",
+                 "😕 Не знайшов схожих треків. Спробуй інший трек."),
+
+    # --- итоги недели и месяца ---
+    'p_recap': ("📊 Итоги", "📊 Recap", "📊 Підсумки"),
+    'rc_week': ("📅 Неделя", "📅 Week", "📅 Тиждень"),
+    'rc_month': ("🗓 Месяц", "🗓 Month", "🗓 Місяць"),
+    'rc_title_week': ("📊 <b>Итоги недели</b>\n<i>{period}</i>", "📊 <b>Your week in music</b>\n<i>{period}</i>", "📊 <b>Підсумки тижня</b>\n<i>{period}</i>"),
+    'rc_title_month': ("📊 <b>Итоги месяца</b>\n<i>{period}</i>", "📊 <b>Your month in music</b>\n<i>{period}</i>", "📊 <b>Підсумки місяця</b>\n<i>{period}</i>"),
+    'rc_empty': ("📭 За этот период ты ничего не скачивал. Найди первый трек: напиши название!",
+                 "📭 You haven't downloaded anything in this period. Find your first track: type a name!",
+                 "📭 За цей період ти нічого не завантажував. Знайди перший трек: напиши назву!"),
+    'rc_tracks': ("🎵 Скачано треков: <b>{n}</b>{delta}", "🎵 Tracks downloaded: <b>{n}</b>{delta}", "🎵 Завантажено треків: <b>{n}</b>{delta}"),
+    'rc_delta': ("<i>({sign}{n} к прошлому периоду)</i>", "<i>({sign}{n} vs previous period)</i>", "<i>({sign}{n} до минулого періоду)</i>"),
+    'rc_days': ("📅 Активных дней: <b>{n}</b> из {span}", "📅 Active days: <b>{n}</b> of {span}", "📅 Активних днів: <b>{n}</b> з {span}"),
+    'rc_searches': ("🔎 Поисков: <b>{n}</b>", "🔎 Searches: <b>{n}</b>", "🔎 Пошуків: <b>{n}</b>"),
+    'rc_artists': ("🎤 <b>Чаще всего слушал</b>", "🎤 <b>Most played artists</b>", "🎤 <b>Найчастіше слухав</b>"),
+    'rc_songs': ("🔥 <b>Любимые песни</b>", "🔥 <b>Favorite songs</b>", "🔥 <b>Улюблені пісні</b>"),
+    'rc_quiz': ("🎮 Очков викторины в этом сезоне: <b>{n}</b>", "🎮 Quiz points this season: <b>{n}</b>", "🎮 Очок вікторини цього сезону: <b>{n}</b>"),
+    'rc_auto_on': ("🔔 Итоги приходят сами: вкл", "🔔 Auto-send recaps: on", "🔔 Підсумки надходять самі: увімк"),
+    'rc_auto_off': ("🔕 Присылать итоги самому: выкл", "🔕 Auto-send recaps: off", "🔕 Надсилати підсумки самому: вимк"),
+    'rc_clear_old': ("🧹 Старше месяца", "🧹 Older than a month", "🧹 Старше місяця"),
+    'rc_clear': ("🗑 Очистить всё", "🗑 Clear everything", "🗑 Очистити все"),
+    'rc_yes': ("✅ Да, очистить", "✅ Yes, clear", "✅ Так, очистити"),
+    'rc_clear_ask': ("🗑 <b>Очистить историю?</b>\nУдалю список скачанных треков ({n}) и журнал поиска. Избранное, плейлисты и уже полученные достижения останутся. "
+                     "Счётчик треков, серия дней и подборки «Что послушать» начнутся заново.\n\nЭто нельзя отменить.",
+                     "🗑 <b>Clear your history?</b>\nI'll delete your list of downloaded tracks ({n}) and the search log. Favorites, playlists and achievements you've already earned will stay. "
+                     "The track counter, day streak and «What to listen to» picks will start over.\n\nThis can't be undone.",
+                     "🗑 <b>Очистити історію?</b>\nВидалю список завантажених треків ({n}) і журнал пошуку. Обране, плейлисти й вже отримані досягнення залишаться. "
+                     "Лічильник треків, серія днів і добірки «Що послухати» почнуться заново.\n\nЦе не можна скасувати."),
+    'rc_cleared': ("🗑 История очищена: удалено записей {n}.", "🗑 History cleared: {n} records deleted.", "🗑 Історію очищено: видалено записів {n}."),
+    'rc_old_done': ("🧹 Удалено записей старше месяца: {n}.", "🧹 Records older than a month deleted: {n}.", "🧹 Видалено записів старше місяця: {n}."),
+
+    # --- достижения за дуэли и сезоны ---
+    'a_duel1': ("Дуэлянт", "Duelist", "Дуелянт"),
+    'a_duel10': ("Мастер дуэлей", "Duel master", "Майстер дуелей"),
+    'a_champ': ("Чемпион сезона", "Season champion", "Чемпіон сезону"),
+    'd_duel': ("победить в дуэлях: {n}", "win duels: {n}", "перемогти в дуелях: {n}"),
+    'd_champ': ("выиграть сезон викторины: {n}", "win a quiz season: {n}", "виграти сезон вікторини: {n}"),
 }
 
 
@@ -588,6 +737,8 @@ COMMAND_TEXTS = {
         ("quiz", "Музыкальная викторина"),
         ("quizsettings", "Настройки викторины"),
         ("quiztop", "Рейтинг викторины"),
+        ("duel", "Дуэль с другом"),
+        ("recap", "Итоги недели и месяца"),
         ("cancel", "Отменить действие"),
     ],
     'en': [
@@ -603,6 +754,8 @@ COMMAND_TEXTS = {
         ("quiz", "Music quiz"),
         ("quizsettings", "Quiz settings"),
         ("quiztop", "Quiz leaderboard"),
+        ("duel", "Duel a friend"),
+        ("recap", "Your week and month recap"),
         ("cancel", "Cancel the action"),
     ],
     'uk': [
@@ -618,6 +771,8 @@ COMMAND_TEXTS = {
         ("quiz", "Музична вікторина"),
         ("quizsettings", "Налаштування вікторини"),
         ("quiztop", "Рейтинг вікторини"),
+        ("duel", "Дуель з другом"),
+        ("recap", "Підсумки тижня і місяця"),
         ("cancel", "Скасувати дію"),
     ],
 }

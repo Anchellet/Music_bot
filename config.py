@@ -36,7 +36,7 @@ LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 DOWNLOADS = "downloads"
 
 
-VERSION = "1.5"
+VERSION = "1.6"
 
 
 MAX_FILE_SIZE_MB = 49            # лимит Telegram для ботов - 50 МБ
@@ -85,9 +85,15 @@ BULK_DAILY_LIMIT = 60            # треков в сутки через ска�
 PREMIUM_EMOJI = True              # заменять эмодзи на премиум (работает, когда добавлены наборы через /emojipack)
 PREMIUM_EMOJI_BUTTONS = True      # ставить премиум-иконки на inline-кнопки
 QUIZ_ENABLED = True              # общий выключатель викторины для всего бота
-QUIZ_ROUND_SEC = 30              # время на ответ
+QUIZ_ROUND_SEC = 60              # время на ответ
 QUIZ_SERIES = 5                  # вопросов в игре в личном чате
 QUIZ_FREQUENCIES = (1, 3, 6, 12, 24)   # варианты частоты автовикторин, в часах
+
+
+DUEL_QUESTIONS = 5              # вопросов в дуэли
+
+
+DUEL_EXPIRE_HOURS = 48          # через сколько часов недоигранная дуэль или неотвеченный вызов закрываются
 
 
 PLAYLIST_PAGE = 8                # сколько треков показывать на странице плейлиста

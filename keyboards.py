@@ -32,6 +32,7 @@ def get_track_edit_menu(user_id, msg_id, group=False):
         types.InlineKeyboardButton(tl(lang, 'b_lyrics'), callback_data=f"lyrics_{user_id}_{msg_id}"),
         types.InlineKeyboardButton(tl(lang, 'b_about'), callback_data=f"about_{user_id}_{msg_id}"),
     )
+    markup.add(types.InlineKeyboardButton(tl(lang, 'b_similar'), callback_data=f"sim_{user_id}_{msg_id}"))
     markup.add(
         types.InlineKeyboardButton(tl(lang, 'b_title'), callback_data=f"ed_title_{user_id}_{msg_id}"),
         types.InlineKeyboardButton(tl(lang, 'b_artist'), callback_data=f"ed_artist_{user_id}_{msg_id}"),
@@ -56,6 +57,8 @@ def profile_view(user_id):
                types.InlineKeyboardButton(f"{tl(lang, 'p_ach')} ({achieved}/{len(ACHIEVEMENTS)})", callback_data="ach"))
     markup.add(types.InlineKeyboardButton(tl(lang, 'p_subs'), callback_data="subs"),
                types.InlineKeyboardButton(tl(lang, 'p_lang'), callback_data="lang_menu"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'p_recap'), callback_data="rc_show_w"),
+               types.InlineKeyboardButton(tl(lang, 'qz_btn_duel'), callback_data="du_new"))
     return text, markup
 
 
