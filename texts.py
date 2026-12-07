@@ -11,92 +11,118 @@ LANG_ORDER = ('ru', 'en', 'uk')
 
 _T = {
     # --- главное меню ---
-    'm_search': ("🎵 Поиск музыки", "🎵 Music search", "🎵 Пошук музики"),
-    'm_shazam': ("🎤 Shazam (по аудио)", "🎤 Shazam (by audio)", "🎤 Shazam (за аудіо)"),
-    'm_edit': ("✏️ Редактировать названия", "✏️ Edit track names", "✏️ Редагувати назви"),
+    'm_search': ("🎵 Найти музыку", "🎵 Find music", "🎵 Знайти музику"),
+    'm_shazam': ("🎤 Узнать песню", "🎤 Identify a song", "🎤 Впізнати пісню"),
+    'm_edit': ("✏️ Редактор треков", "✏️ Track editor", "✏️ Редактор треків"),
     'm_playlists': ("🎼 Плейлисты", "🎼 Playlists", "🎼 Плейлисти"),
-    'm_suggest': ("💡 Предложения послушать", "💡 Suggestions for you", "💡 Пропозиції послухати"),
-    'm_profile': ("👤 Мой профиль", "👤 My profile", "👤 Мій профіль"),
-    'm_top': ("🔥 Топ запросов", "🔥 Top requests", "🔥 Топ запитів"),
+    'm_suggest': ("💡 Что послушать", "💡 What to listen to", "💡 Що послухати"),
+    'm_profile': ("👤 Профиль", "👤 Profile", "👤 Профіль"),
+    'm_top': ("🔥 Популярное", "🔥 Popular", "🔥 Популярне"),
     'm_help': ("❓ Помощь", "❓ Help", "❓ Допомога"),
+    'm_placeholder': ("Название трека, ссылка или голосовое…", "Track name, link or voice message…",
+                      "Назва треку, посилання або голосове…"),
 
     # --- приветствие и помощь ---
     'welcome': (
-        "🎶 <b>Привет, {name}! Я музыкальный бот.</b>\n\nВот что я умею:\n"
-        "🔎 Найти и скачать трек: просто напиши название или пришли ссылку\n"
-        "🎤 Узнать песню по записи: отправь голосовое или аудио\n"
-        "📜 Показать текст песни и ℹ️ рассказать об исполнителе\n"
-        "🎼 Плейлисты и общий плейлист для групп\n"
-        "💡 Подобрать, что послушать\n"
-        "🏆 Достижения и 🔔 уведомления о новинках\n"
-        "⚡ Работать в любом чате: набери {bot} и название\n\n<i>Версия {version}</i>",
-        "🎶 <b>Hi, {name}! I'm a music bot.</b>\n\nWhat I can do:\n"
-        "🔎 Find and download a track: just type a name or send a link\n"
-        "🎤 Recognize a song: send a voice message or audio\n"
-        "📜 Show lyrics and ℹ️ tell you about the artist\n"
-        "🎼 Playlists and a shared playlist for groups\n"
-        "💡 Suggest what to listen to\n"
-        "🏆 Achievements and 🔔 new release alerts\n"
-        "⚡ Work in any chat: type {bot} and a song name\n\n<i>Version {version}</i>",
-        "🎶 <b>Привіт, {name}! Я музичний бот.</b>\n\nОсь що я вмію:\n"
-        "🔎 Знайти й завантажити трек: просто напиши назву або надішли посилання\n"
-        "🎤 Впізнати пісню за записом: надішли голосове або аудіо\n"
-        "📜 Показати текст пісні та ℹ️ розповісти про виконавця\n"
-        "🎼 Плейлисти та спільний плейлист для груп\n"
-        "💡 Підібрати, що послухати\n"
-        "🏆 Досягнення та 🔔 сповіщення про новинки\n"
-        "⚡ Працювати в будь-якому чаті: набери {bot} і назву\n\n<i>Версія {version}</i>"),
+        "🎶 <b>Привет, {name}!</b>\nЯ найду и пришлю любую песню.\n\n"
+        "<b>С чего начать</b>\n"
+        "🔎 Напиши название или «автор + название»\n"
+        "🔗 Или пришли ссылку YouTube / SoundCloud\n"
+        "🎤 Или отправь голосовое с музыкой: узнаю, что играет\n\n"
+        "<b>Ещё я умею</b>\n"
+        "📜 Тексты песен · ℹ️ рассказы об исполнителях\n"
+        "🎼 Плейлисты · ❤️ избранное · 🔔 новинки\n"
+        "💡 Подборки · 🎮 викторина · 🏆 достижения\n"
+        "⚡ Работаю в любом чате: набери {bot} и название\n\n"
+        "👇 Остальное — в меню внизу\n<i>Версия {version}</i>",
+        "🎶 <b>Hi, {name}!</b>\nI'll find and send you any song.\n\n"
+        "<b>How to start</b>\n"
+        "🔎 Type a name or «artist + title»\n"
+        "🔗 Or send a YouTube / SoundCloud link\n"
+        "🎤 Or send a voice message with music: I'll tell you what's playing\n\n"
+        "<b>What else I can do</b>\n"
+        "📜 Lyrics · ℹ️ artist info\n"
+        "🎼 Playlists · ❤️ favorites · 🔔 new releases\n"
+        "💡 Picks for you · 🎮 quiz · 🏆 achievements\n"
+        "⚡ Works in any chat: type {bot} and a song name\n\n"
+        "👇 Everything else is in the menu below\n<i>Version {version}</i>",
+        "🎶 <b>Привіт, {name}!</b>\nЯ знайду і надішлю будь-яку пісню.\n\n"
+        "<b>З чого почати</b>\n"
+        "🔎 Напиши назву або «автор + назва»\n"
+        "🔗 Або надішли посилання YouTube / SoundCloud\n"
+        "🎤 Або надішли голосове з музикою: впізнаю, що грає\n\n"
+        "<b>Ще я вмію</b>\n"
+        "📜 Тексти пісень · ℹ️ розповіді про виконавців\n"
+        "🎼 Плейлисти · ❤️ обране · 🔔 новинки\n"
+        "💡 Добірки · 🎮 вікторина · 🏆 досягнення\n"
+        "⚡ Працюю в будь-якому чаті: набери {bot} і назву\n\n"
+        "👇 Решта — у меню внизу\n<i>Версія {version}</i>"),
     'help': (
         "💡 <b>Как мной пользоваться</b>\n\n"
-        "🔎 <b>Поиск.</b> Напиши название трека или «автор + название».\n"
-        "🔗 <b>Ссылка.</b> Пришли ссылку на YouTube или SoundCloud.\n"
-        "🎤 <b>Shazam.</b> Отправь голосовое или аудио с играющей музыкой.\n"
-        "✏️ <b>Редактор.</b> Меню «Редактировать названия»: поменяю название, автора и обложку.\n"
-        "📜 <b>Текст песни</b> и ℹ️ <b>об исполнителе</b>: кнопки под треком.\n"
-        "🎼 <b>Плейлисты.</b> Кнопка «➕ В плейлист» под треком или пункт меню «Плейлисты».\n"
-        "💡 <b>Предложения.</b> Подборка по твоим прошлым поискам.\n"
-        "🔔 <b>Новинки.</b> В карточке исполнителя нажми «Следить за новинками».\n"
-        "🏆 <b>Достижения</b> и 🌐 <b>язык</b>: в профиле или командой /lang.\n"
-        "🎮 <b>Викторина.</b> Меню «Викторина» или /quiz: угадай песню по отрывку.\n"
-        "📃 <b>Плейлист по ссылке.</b> Пришли ссылку на плейлист YouTube или SoundCloud, скачаю по частям.\n"
-        "📨 В плейлисте у каждого трека есть кнопка «отправить другу».\n"
-        "⚡ <b>Инлайн.</b> В любом чате набери {bot} и название.\n\n"
-        "👥 <b>В группах:</b>\n/song название: найти трек\n/playlist: общий плейлист группы\n"
-        "/add: ответом на аудио, чтобы добавить его в общий плейлист\n/artist имя: об исполнителе\n/quiz: викторина, /quizsettings: её настройки, /quizevery 3: частота в часах (для админов)\n\n"
+        "<b>🎧 Музыка</b>\n"
+        "🔎 Напиши название или «автор + название»\n"
+        "🔗 Пришли ссылку YouTube или SoundCloud\n"
+        "🎤 Отправь голосовое или аудио с музыкой: узнаю песню\n"
+        "📃 Ссылка на плейлист YouTube или SoundCloud: скачаю по частям\n\n"
+        "<b>🎛 Под каждым треком</b>\n"
+        "❤️ В избранное · ➕ В плейлист\n"
+        "📜 Текст песни · ℹ️ Об исполнителе (там же 🔔 «Следить за новинками»)\n"
+        "✏️ Название, автор, обложка. Свой mp3 можно править в «Редакторе треков»\n\n"
+        "<b>🎼 Коллекция</b>\n"
+        "Плейлисты, избранное, история, достижения и язык (/lang): в «Профиле». "
+        "У каждого трека в плейлисте есть кнопка «отправить другу» 📨\n\n"
+        "<b>🎮 Ещё</b>\n"
+        "💡 «Что послушать»: подборка по твоим поискам\n"
+        "🎮 «Викторина» или /quiz: угадай песню по отрывку\n"
+        "⚡ В любом чате: набери {bot} и название\n\n"
+        "<b>👥 В группах</b>\n"
+        "/song название: найти трек\n/artist имя: об исполнителе\n"
+        "/playlist: общий плейлист группы\n/add: ответом на аудио, чтобы добавить его в общий плейлист\n"
+        "/quiz: викторина, /quizsettings: её настройки, /quizevery 3: частота в часах (для админов)\n\n"
         "✖️ /cancel отменяет текущее действие.",
         "💡 <b>How to use me</b>\n\n"
-        "🔎 <b>Search.</b> Type a track name or «artist + title».\n"
-        "🔗 <b>Link.</b> Send a YouTube or SoundCloud link.\n"
-        "🎤 <b>Shazam.</b> Send a voice message or audio with music playing.\n"
-        "✏️ <b>Editor.</b> Use «Edit track names»: I'll change the title, artist and cover.\n"
-        "📜 <b>Lyrics</b> and ℹ️ <b>artist info</b>: buttons under a track.\n"
-        "🎼 <b>Playlists.</b> The «➕ Add to playlist» button under a track or the «Playlists» menu item.\n"
-        "💡 <b>Suggestions.</b> Picks based on your past searches.\n"
-        "🔔 <b>New releases.</b> On an artist card tap «Follow new releases».\n"
-        "🏆 <b>Achievements</b> and 🌐 <b>language</b>: in your profile or with /lang.\n"
-        "🎮 <b>Quiz.</b> The «Quiz» menu item or /quiz: guess a song from a clip.\n"
-        "📃 <b>Playlist by link.</b> Send a YouTube or SoundCloud playlist link and I'll download it in parts.\n"
-        "📨 Every track in a playlist has a «send to a friend» button.\n"
-        "⚡ <b>Inline.</b> In any chat type {bot} and a song name.\n\n"
-        "👥 <b>In groups:</b>\n/song name: find a track\n/playlist: the group's shared playlist\n"
-        "/add: reply to an audio to add it to the shared playlist\n/artist name: artist info\n/quiz: a quiz round, /quizsettings: its settings, /quizevery 3: frequency in hours (admins)\n\n"
+        "<b>🎧 Music</b>\n"
+        "🔎 Type a name or «artist + title»\n"
+        "🔗 Send a YouTube or SoundCloud link\n"
+        "🎤 Send a voice message or audio with music: I'll identify the song\n"
+        "📃 Send a YouTube or SoundCloud playlist link: I'll download it in parts\n\n"
+        "<b>🎛 Under every track</b>\n"
+        "❤️ Favorite · ➕ Add to playlist\n"
+        "📜 Lyrics · ℹ️ About the artist (also 🔔 «Follow new releases»)\n"
+        "✏️ Title, artist, cover. Your own mp3 can be edited in «Track editor»\n\n"
+        "<b>🎼 Your collection</b>\n"
+        "Playlists, favorites, history, achievements and language (/lang): in «Profile». "
+        "Every track in a playlist has a «send to a friend» button 📨\n\n"
+        "<b>🎮 More</b>\n"
+        "💡 «What to listen to»: picks based on your searches\n"
+        "🎮 «Quiz» or /quiz: guess a song from a clip\n"
+        "⚡ In any chat: type {bot} and a song name\n\n"
+        "<b>👥 In groups</b>\n"
+        "/song name: find a track\n/artist name: artist info\n"
+        "/playlist: the group's shared playlist\n/add: reply to an audio to add it to the shared playlist\n"
+        "/quiz: a quiz round, /quizsettings: its settings, /quizevery 3: frequency in hours (admins)\n\n"
         "✖️ /cancel cancels the current action.",
         "💡 <b>Як мною користуватися</b>\n\n"
-        "🔎 <b>Пошук.</b> Напиши назву треку або «автор + назва».\n"
-        "🔗 <b>Посилання.</b> Надішли посилання на YouTube або SoundCloud.\n"
-        "🎤 <b>Shazam.</b> Надішли голосове або аудіо з музикою.\n"
-        "✏️ <b>Редактор.</b> Меню «Редагувати назви»: змінюю назву, автора й обкладинку.\n"
-        "📜 <b>Текст пісні</b> та ℹ️ <b>про виконавця</b>: кнопки під треком.\n"
-        "🎼 <b>Плейлисти.</b> Кнопка «➕ До плейлиста» під треком або пункт меню «Плейлисти».\n"
-        "💡 <b>Пропозиції.</b> Добірка за твоїми минулими пошуками.\n"
-        "🔔 <b>Новинки.</b> У картці виконавця натисни «Стежити за новинками».\n"
-        "🏆 <b>Досягнення</b> та 🌐 <b>мова</b>: у профілі або командою /lang.\n"
-        "🎮 <b>Вікторина.</b> Пункт меню «Вікторина» або /quiz: вгадай пісню за уривком.\n"
-        "📃 <b>Плейлист за посиланням.</b> Надішли посилання на плейлист YouTube або SoundCloud, завантажу частинами.\n"
-        "📨 У плейлисті біля кожного треку є кнопка «надіслати другу».\n"
-        "⚡ <b>Інлайн.</b> У будь-якому чаті набери {bot} і назву.\n\n"
-        "👥 <b>У групах:</b>\n/song назва: знайти трек\n/playlist: спільний плейлист групи\n"
-        "/add: відповіддю на аудіо, щоб додати його до спільного плейлиста\n/artist ім'я: про виконавця\n/quiz: вікторина, /quizsettings: її налаштування, /quizevery 3: частота в годинах (для адмінів)\n\n"
+        "<b>🎧 Музика</b>\n"
+        "🔎 Напиши назву або «автор + назва»\n"
+        "🔗 Надішли посилання YouTube або SoundCloud\n"
+        "🎤 Надішли голосове або аудіо з музикою: впізнаю пісню\n"
+        "📃 Посилання на плейлист YouTube або SoundCloud: завантажу частинами\n\n"
+        "<b>🎛 Під кожним треком</b>\n"
+        "❤️ В обране · ➕ До плейлиста\n"
+        "📜 Текст пісні · ℹ️ Про виконавця (там же 🔔 «Стежити за новинками»)\n"
+        "✏️ Назва, автор, обкладинка. Свій mp3 можна правити в «Редакторі треків»\n\n"
+        "<b>🎼 Колекція</b>\n"
+        "Плейлисти, обране, історія, досягнення та мова (/lang): у «Профілі». "
+        "У плейлисті біля кожного треку є кнопка «надіслати другу» 📨\n\n"
+        "<b>🎮 Ще</b>\n"
+        "💡 «Що послухати»: добірка за твоїми пошуками\n"
+        "🎮 «Вікторина» або /quiz: вгадай пісню за уривком\n"
+        "⚡ У будь-якому чаті: набери {bot} і назву\n\n"
+        "<b>👥 У групах</b>\n"
+        "/song назва: знайти трек\n/artist ім'я: про виконавця\n"
+        "/playlist: спільний плейлист групи\n/add: відповіддю на аудіо, щоб додати його до спільного плейлиста\n"
+        "/quiz: вікторина, /quizsettings: її налаштування, /quizevery 3: частота в годинах (для адмінів)\n\n"
         "✖️ /cancel скасовує поточну дію."),
 
     # --- общие сообщения ---
@@ -174,15 +200,15 @@ _T = {
                  "⚠️ Сервіси текстів зараз не відповідають. Спробуй пізніше."),
 
     # --- профиль ---
-    'profile': ("👤 <b>Твой профиль</b>\n\n🆔 ID: <code>{uid}</code>\n📅 С нами с: <b>{since}</b>\n"
-                "🎵 Скачано треков: <b>{tracks}</b>\n❤️ В избранном: <b>{favs}</b>\n🎼 Плейлистов: <b>{pls}</b>\n"
-                "🏆 Достижений: <b>{ach}/{ach_total}</b>\n🔥 Серия дней: <b>{streak}</b>",
-                "👤 <b>Your profile</b>\n\n🆔 ID: <code>{uid}</code>\n📅 With us since: <b>{since}</b>\n"
+    'profile': ("👤 <b>Твой профиль</b>\n<i>ID <code>{uid}</code> · с нами с {since}</i>\n\n"
+                "🎵 Скачано треков: <b>{tracks}</b>\n❤️ Избранное: <b>{favs}</b>\n🎼 Плейлисты: <b>{pls}</b>\n"
+                "🏆 Достижения: <b>{ach}/{ach_total}</b>\n🔥 Серия дней: <b>{streak}</b>",
+                "👤 <b>Your profile</b>\n<i>ID <code>{uid}</code> · with us since {since}</i>\n\n"
                 "🎵 Tracks downloaded: <b>{tracks}</b>\n❤️ Favorites: <b>{favs}</b>\n🎼 Playlists: <b>{pls}</b>\n"
                 "🏆 Achievements: <b>{ach}/{ach_total}</b>\n🔥 Day streak: <b>{streak}</b>",
-                "👤 <b>Твій профіль</b>\n\n🆔 ID: <code>{uid}</code>\n📅 З нами з: <b>{since}</b>\n"
-                "🎵 Завантажено треків: <b>{tracks}</b>\n❤️ В обраному: <b>{favs}</b>\n🎼 Плейлистів: <b>{pls}</b>\n"
-                "🏆 Досягнень: <b>{ach}/{ach_total}</b>\n🔥 Серія днів: <b>{streak}</b>"),
+                "👤 <b>Твій профіль</b>\n<i>ID <code>{uid}</code> · з нами з {since}</i>\n\n"
+                "🎵 Завантажено треків: <b>{tracks}</b>\n❤️ Обране: <b>{favs}</b>\n🎼 Плейлисти: <b>{pls}</b>\n"
+                "🏆 Досягнення: <b>{ach}/{ach_total}</b>\n🔥 Серія днів: <b>{streak}</b>"),
     'p_history': ("📜 История", "📜 History", "📜 Історія"),
     'p_favs': ("❤️ Избранное", "❤️ Favorites", "❤️ Обране"),
     'p_ach': ("🏆 Достижения", "🏆 Achievements", "🏆 Досягнення"),
@@ -361,7 +387,7 @@ _T = {
     'a_t100': ("Сотка", "Hundred club", "Сотня"),
     'a_t500': ("Легенда", "Legend", "Легенда"),
     'a_streak3': ("Три дня подряд", "Three days in a row", "Три дні поспіль"),
-    'a_streak7': ("Every day", "Every day", "Every day"),
+    'a_streak7': ("Неделя с музыкой", "A week of music", "Тиждень з музикою"),
     'a_streak30': ("Месяц с музыкой", "A month of music", "Місяць з музикою"),
     'a_artists10': ("Исследователь", "Explorer", "Дослідник"),
     'a_artists30': ("Коллекционер исполнителей", "Artist collector", "Колекціонер виконавців"),
@@ -526,6 +552,20 @@ MENU_KEYS = ('m_search', 'm_shazam', 'm_edit', 'm_playlists', 'm_suggest', 'm_qu
 
 # любая кнопка меню на любом языке -> действие
 MENU_LOOKUP = {TEXTS[code][key]: key for code in LANG_ORDER for key in MENU_KEYS}
+
+
+# Прежние подписи кнопок: у людей в чате может висеть старая клавиатура, и её кнопки должны продолжать работать
+LEGACY_MENU_LABELS = {
+    'm_search': ("🎵 Поиск музыки", "🎵 Music search", "🎵 Пошук музики"),
+    'm_shazam': ("🎤 Shazam (по аудио)", "🎤 Shazam (by audio)", "🎤 Shazam (за аудіо)"),
+    'm_edit': ("✏️ Редактировать названия", "✏️ Edit track names", "✏️ Редагувати назви"),
+    'm_suggest': ("💡 Предложения послушать", "💡 Suggestions for you", "💡 Пропозиції послухати"),
+    'm_profile': ("👤 Мой профиль", "👤 My profile", "👤 Мій профіль"),
+    'm_top': ("🔥 Топ запросов", "🔥 Top requests", "🔥 Топ запитів"),
+}
+for _key, _labels in LEGACY_MENU_LABELS.items():
+    for _label in _labels:
+        MENU_LOOKUP.setdefault(_label, _key)
 
 
 def tl(lang, key, **kw):

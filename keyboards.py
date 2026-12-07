@@ -9,11 +9,13 @@ from texts import DEFAULT_LANG, LANGS, LANG_ORDER, tl
 
 def get_main_menu(user_id=None):
     lang = get_lang(user_id) if user_id else DEFAULT_LANG
-    markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2,
+                                       input_field_placeholder=tl(lang, 'm_placeholder'))
+    # сверху то, чем пользуются чаще всего, снизу редкое и служебное
     markup.add(types.KeyboardButton(tl(lang, 'm_search')), types.KeyboardButton(tl(lang, 'm_shazam')))
     markup.add(types.KeyboardButton(tl(lang, 'm_playlists')), types.KeyboardButton(tl(lang, 'm_suggest')))
-    markup.add(types.KeyboardButton(tl(lang, 'm_quiz')), types.KeyboardButton(tl(lang, 'm_edit')))
-    markup.add(types.KeyboardButton(tl(lang, 'm_profile')), types.KeyboardButton(tl(lang, 'm_top')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_top')), types.KeyboardButton(tl(lang, 'm_quiz')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_profile')), types.KeyboardButton(tl(lang, 'm_edit')))
     markup.add(types.KeyboardButton(tl(lang, 'm_help')))
     return markup
 
@@ -21,18 +23,19 @@ def get_main_menu(user_id=None):
 def get_track_edit_menu(user_id, msg_id, group=False):
     lang = get_lang(user_id)
     markup = types.InlineKeyboardMarkup(row_width=3)
+    # 1) сохранить, 2) узнать больше, 3) отредактировать, 4) назад
+    markup.add(
+        types.InlineKeyboardButton(tl(lang, 'b_fav'), callback_data=f"fav_track_{user_id}_{msg_id}"),
+        types.InlineKeyboardButton(tl(lang, 'b_playlist'), callback_data=f"pladd_{user_id}_{msg_id}"),
+    )
+    markup.add(
+        types.InlineKeyboardButton(tl(lang, 'b_lyrics'), callback_data=f"lyrics_{user_id}_{msg_id}"),
+        types.InlineKeyboardButton(tl(lang, 'b_about'), callback_data=f"about_{user_id}_{msg_id}"),
+    )
     markup.add(
         types.InlineKeyboardButton(tl(lang, 'b_title'), callback_data=f"ed_title_{user_id}_{msg_id}"),
         types.InlineKeyboardButton(tl(lang, 'b_artist'), callback_data=f"ed_artist_{user_id}_{msg_id}"),
         types.InlineKeyboardButton(tl(lang, 'b_cover'), callback_data=f"ed_cover_{user_id}_{msg_id}"),
-    )
-    markup.add(
-        types.InlineKeyboardButton(tl(lang, 'b_lyrics'), callback_data=f"lyrics_{user_id}_{msg_id}"),
-        types.InlineKeyboardButton(tl(lang, 'b_fav'), callback_data=f"fav_track_{user_id}_{msg_id}"),
-    )
-    markup.add(
-        types.InlineKeyboardButton(tl(lang, 'b_playlist'), callback_data=f"pladd_{user_id}_{msg_id}"),
-        types.InlineKeyboardButton(tl(lang, 'b_about'), callback_data=f"about_{user_id}_{msg_id}"),
     )
     if group:
         markup.add(types.InlineKeyboardButton(tl(lang, 'b_group_playlist'), callback_data=f"gpladd_{user_id}_{msg_id}"))
