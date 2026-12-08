@@ -66,6 +66,8 @@ def query_text(inline_query):
 @bot.chosen_inline_handler(func=lambda chosen: True)
 def chosen_inline(chosen):
     """Человек выбрал трек в инлайн-окне: качаем и заменяем сообщение «Загрузка…» самим треком."""
+    if (chosen.result_id or "").startswith("duel"):
+        return                      # вызов на дуэль: сообщение уже готово, трогать его не нужно
     inline_id = chosen.inline_message_id
     if not inline_id:
         print("[ИНЛАЙН] нет inline_message_id: в @BotFather включи /setinlinefeedback (Enabled / 100%)")
@@ -75,3 +77,4 @@ def chosen_inline(chosen):
         safe_edit_inline("⌛ Результат устарел. Начни поиск заново.", inline_id)
         return
     threading.Thread(target=run_inline_download, args=(chosen.from_user, inline_id, entry), daemon=True).start()
+
