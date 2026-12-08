@@ -1,5 +1,6 @@
 """Команды бота: /start, /help, /song, /artist, /playlist и другие."""
 import os
+import random
 import re
 import threading
 
@@ -15,6 +16,7 @@ from search import search_music
 from sources import LINK_RE
 from suggestions import send_suggestions
 from texts import DEFAULT_LANG, tl
+from texts_data import START_PROMOS
 
 
 def send_help(chat_id, user_id=None):
@@ -44,6 +46,8 @@ def send_welcome(message):
     lang = get_lang(user.id)
     name = h(user.first_name or tl(lang, 'friend'))
     text = tl(lang, 'welcome', name=name, bot=BOT_USERNAME, version=VERSION)
+    promos = START_PROMOS.get(lang, START_PROMOS['ru'])
+    text += '\n\n?? ' + random.choice(promos)
     bot.send_message(message.chat.id, text, parse_mode='HTML', reply_markup=get_main_menu(user.id))
 
 
