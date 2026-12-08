@@ -217,8 +217,36 @@ def buttons_supported():
     return _state['buttons_ok']
 
 
+def convert_reply_markup(markup):
+    """То же для кнопок обычной клавиатуры (главное меню): эмодзи в начале подписи становится иконкой кнопки.
+    Когда человек нажимает такую кнопку, Telegram присылает подпись уже без эмодзи: это учтено в MENU_LOOKUP."""
+    if not (PREMIUM_EMOJI_BUTTONS and _state['start_regex']):
+        return markup
+    changed, rows = False, []
+    for row in markup.keyboard:
+        new_row = []
+        for button in row:
+            text = (button.get('text') if isinstance(button, dict) else None) or ''
+            match = _state['start_regex'].match(text)
+            rest = text[match.end():].lstrip() if match else ''
+            emoji_id = _state['map'].get(canon_key(match.group(0))) if match else None
+            if emoji_id and rest:
+                new_row.append(dict(button, text=rest, icon_custom_emoji_id=str(emoji_id)))
+                changed = True
+            else:
+                new_row.append(button)
+        rows.append(new_row)
+    if not changed:
+        return markup
+    new_markup = copy.copy(markup)
+    new_markup.keyboard = rows
+    return new_markup
+
+
 def convert_markup(markup):
     """Копия клавиатуры, где эмодзи в начале текста кнопки заменено иконкой. Исходную не меняем."""
+    if isinstance(markup, types.ReplyKeyboardMarkup):
+        return convert_reply_markup(markup)
     if not (PREMIUM_EMOJI_BUTTONS and _state['start_regex'] and buttons_supported()):
         return markup
     changed, rows = False, []
@@ -295,7 +323,7 @@ def _transform(args, kwargs, spec):
     markup, in_args = kwargs.get('reply_markup'), False
     if markup is None and markup_pos is not None and len(args) > markup_pos:
         markup, in_args = args[markup_pos], True
-    if isinstance(markup, types.InlineKeyboardMarkup):
+    if isinstance(markup, (types.InlineKeyboardMarkup, types.ReplyKeyboardMarkup)):
         new_markup = convert_markup(markup)
         if new_markup is not markup:
             changed = True

@@ -743,6 +743,11 @@ LEGACY_MENU_LABELS = {
 for _key, _labels in LEGACY_MENU_LABELS.items():
     for _label in _labels:
         MENU_LOOKUP.setdefault(_label, _key)
+# кнопка с премиум-иконкой приходит без эмодзи в начале («Найти музыку» вместо «🎵 Найти музыку»): понимаем и такую подпись
+for _label, _key in list(MENU_LOOKUP.items()):
+    _plain = _label[next((i for i, c in enumerate(_label) if c.isalnum()), len(_label)):].strip()
+    if _plain:
+        MENU_LOOKUP.setdefault(_plain, _key)
 
 
 def tl(lang, key, **kw):
