@@ -1,11 +1,47 @@
 """Настройки, переменные окружения и общее состояние бота."""
 import itertools
+import math
 import os
 import threading
-from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
 import telebot
+
+from state import SynchronizedDict, SynchronizedOrderedDict
+
+
+def _int_env(name, default, minimum=1):
+    raw = os.environ.get(name)
+    try:
+        value = int(raw) if raw is not None else default
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if value < minimum:
+        raise ValueError(f"{name} must be >= {minimum}")
+    return value
+
+
+def _float_env(name, default, minimum=0.0):
+    raw = os.environ.get(name)
+    try:
+        value = float(raw) if raw is not None else default
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number") from exc
+    if not math.isfinite(value) or value < minimum:
+        raise ValueError(f"{name} must be a finite number >= {minimum}")
+    return value
+
+
+def _bool_env(name, default):
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be one of: true/false, 1/0, yes/no, on/off")
 
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
@@ -17,7 +53,7 @@ AUDD_API_TOKEN = os.environ.get("AUDD_API_TOKEN")          # нужен толь
 BOT_USERNAME = os.environ.get("BOT_USERNAME", "@anchelletmusic_bot")
 
 
-ADMIN_ID = int(os.environ.get("ADMIN_ID", "1684026167"))
+ADMIN_ID = _int_env("ADMIN_ID", 1684026167)
 
 
 DATA_DIR = os.environ.get("DATA_DIR", ".")                 # папка для базы и логов (/data на Blitz)
@@ -39,25 +75,25 @@ DOWNLOADS = "downloads"
 VERSION = "1.6"
 
 
-MAX_FILE_SIZE_MB = 49            # лимит Telegram для ботов - 50 МБ
+MAX_FILE_SIZE_MB = _int_env("MAX_FILE_SIZE_MB", 49)            # лимит Telegram для ботов - 50 МБ
 
 
-MAX_DURATION_SEC = 15 * 60       # дольше 15 минут не качаем
+MAX_DURATION_SEC = _int_env("MAX_DURATION_SEC", 15 * 60)       # дольше 15 минут не качаем
 
 
 MAX_PARALLEL_DOWNLOADS = 3       # одновременных загрузок (бережём память и процессор)
 
 
-MAX_TRACKS_IN_MEMORY = 300
+MAX_TRACKS_IN_MEMORY = _int_env("MAX_TRACKS_IN_MEMORY", 300)
 
 
-SEARCH_TTL_SEC = 600             # кэш результатов поиска
+SEARCH_TTL_SEC = _int_env("SEARCH_TTL_SEC", 600)             # кэш результатов поиска
 
 
-WAIT_TTL_SEC = 300               # сколько ждём новое название/автора/обложку
+WAIT_TTL_SEC = _int_env("WAIT_TTL_SEC", 300)               # сколько ждём новое название/автора/обложку
 
 
-FLOOD_GAP_SEC = 1.5              # пауза между запросами одного человека
+FLOOD_GAP_SEC = _float_env("FLOOD_GAP_SEC", 1.5)              # пауза между запросами одного человека
 
 
 LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -66,7 +102,7 @@ LOG_MAX_BYTES = 5 * 1024 * 1024
 SET_PROFILE_TEXTS = False        # НЕ менять описание бота и список команд при запуске (всё берётся из BotFather)
 
 
-NOTIFY_ADMIN_ERRORS = True       # присылать админу в бота сообщения об ошибках
+NOTIFY_ADMIN_ERRORS = _bool_env("NOTIFY_ADMIN_ERRORS", True)       # присылать админу в бота сообщения об ошибках
 
 
 RELEASE_CHECK_EVERY = 6 * 3600   # как часто проверять новинки у исполнителей, на которых есть подписки
@@ -82,9 +118,9 @@ BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 PLAYLIST_CHUNK = 10              # треков за одно нажатие при скачивании плейлиста по ссылке
 PLAYLIST_FETCH_MAX = 100         # сколько треков плейлиста по ссылке показываем
 BULK_DAILY_LIMIT = 60            # треков в сутки через скачивание плейлистов по ссылке
-PREMIUM_EMOJI = True              # заменять эмодзи на премиум (работает, когда добавлены наборы через /emojipack)
-PREMIUM_EMOJI_BUTTONS = True      # ставить премиум-иконки на inline-кнопки
-QUIZ_ENABLED = True              # общий выключатель викторины для всего бота
+PREMIUM_EMOJI = _bool_env("PREMIUM_EMOJI", True)              # заменять эмодзи на премиум (работает, когда добавлены наборы через /emojipack)
+PREMIUM_EMOJI_BUTTONS = _bool_env("PREMIUM_EMOJI_BUTTONS", True)      # ставить премиум-иконки на inline-кнопки
+QUIZ_ENABLED = _bool_env("QUIZ_ENABLED", True)              # общий выключатель викторины для всего бота
 QUIZ_ROUND_SEC = 60              # время на ответ
 QUIZ_SERIES = 5                  # вопросов в игре в личном чате
 QUIZ_FREQUENCIES = (1, 3, 6, 12, 24)   # варианты частоты автовикторин, в часах
@@ -114,26 +150,28 @@ INLINE_RESULTS = 5                                 # сколько треков
 STORAGE_CHAT_ID = int(os.environ.get("STORAGE_CHAT_ID", str(ADMIN_ID)))
 
 
-bot = telebot.TeleBot(BOT_TOKEN, threaded=True, num_threads=8)
+BOT_THREADS = _int_env("BOT_THREADS", 8)
+POOL_WORKERS = _int_env("POOL_WORKERS", 4)
+bot = telebot.TeleBot(BOT_TOKEN, threaded=True, num_threads=BOT_THREADS)
 
 
 # Состояние в памяти
-user_search_cache = {}                 # user_id -> {'id', 'query', 'entries', 'ts'}
+user_search_cache = SynchronizedDict()                 # user_id -> {'id', 'query', 'entries', 'ts'}
 
 
-user_tracks_data = OrderedDict()       # (user_id, msg_id) -> данные трека
+user_tracks_data = SynchronizedOrderedDict()       # (user_id, msg_id) -> данные трека
 
 
-waiting = {}                           # user_id -> {'action', 'msg_id', 'ts'}
+waiting = SynchronizedDict()                           # user_id -> {'action', 'msg_id', 'ts'}
 
 
-admin_states = {}
+admin_states = SynchronizedDict()
 
 
-search_ttl_cache = {}                  # запрос -> (время, результаты)
+search_ttl_cache = SynchronizedDict()                  # запрос -> (время, результаты)
 
 
-last_action = {}                       # user_id -> время последнего запроса
+last_action = SynchronizedDict()                       # user_id -> время последнего запроса
 
 
 busy = set()
@@ -148,16 +186,16 @@ search_counter = itertools.count(1)
 download_slots = threading.BoundedSemaphore(MAX_PARALLEL_DOWNLOADS)
 
 
-pool = ThreadPoolExecutor(max_workers=4)
+pool = ThreadPoolExecutor(max_workers=POOL_WORKERS, thread_name_prefix="music-bot")
 
 
-inline_entries = OrderedDict()         # id инлайн-результата -> трек (чтобы скачать после выбора)
+inline_entries = SynchronizedOrderedDict()         # id инлайн-результата -> трек (чтобы скачать после выбора)
 
 
 class UserError(Exception):
     """Ошибка с готовым текстом для пользователя."""
 
 
-quiz_rounds = {}        # id раунда -> состояние
-quiz_active = {}        # chat_id -> id идущего раунда
-bulk_jobs = {}          # user_id -> состояние скачивания плейлиста
+quiz_rounds = SynchronizedDict()        # id раунда -> состояние
+quiz_active = SynchronizedDict()        # chat_id -> id идущего раунда
+bulk_jobs = SynchronizedDict()          # user_id -> состояние скачивания плейлиста

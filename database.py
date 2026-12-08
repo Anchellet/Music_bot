@@ -9,6 +9,7 @@ import threading
 
 from config import BOT_USERNAME, DB_FILE, DB_WAL, MAX_PLAYLISTS, MAX_PLAYLIST_TRACKS
 from helpers import _norm, now_str
+from state import SynchronizedDict
 from texts import DEFAULT_LANG, TEXTS, tl
 
 
