@@ -47,8 +47,9 @@ def send_welcome(message):
     name = h(user.first_name or tl(lang, 'friend'))
     text = tl(lang, 'welcome', name=name, bot=BOT_USERNAME, version=VERSION)
     promos = START_PROMOS.get(lang, START_PROMOS['ru'])
-    text += '\n\n?? ' + random.choice(promos)
     bot.send_message(message.chat.id, text, parse_mode='HTML', reply_markup=get_main_menu(user.id))
+    promo = random.choice(promos)
+    bot.send_message(message.chat.id, '\U0001f4a1 ' + promo)
 
 
 @bot.message_handler(commands=['help'])

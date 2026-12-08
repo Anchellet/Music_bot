@@ -20,7 +20,7 @@ from lyrics import get_lyrics
 from favorites import favorites_view, handle_favorites_callback
 from playlists import (add_track_result_text, create_and_add, open_markup, pl_can_remove, pl_can_view, playlist_page_tracks,
                        playlist_view, playlists_view, send_playlist_tracks)
-from search import generate_search_message, search_music
+from search import filtered_entries, generate_search_message, search_music
 from suggestions import send_suggestions
 from texts import DEFAULT_LANG, TEXTS, tl
 from quiz import handle_quiz_callback
@@ -314,6 +314,19 @@ def callback_inline(call):
             return
 
         # --- поиск и загрузка ---
+        if data.startswith("sf_"):
+            _, mode, owner = data.split("_", 2)
+            if owner != str(user_id):
+                return
+            search = user_search_cache.get(user_id)
+            if not search:
+                bot.answer_callback_query(call.id, tl(lang, 'expired_search'))
+                return
+            search['filter'] = mode
+            text, markup = generate_search_message(user_id)
+            safe_edit(text, chat_id, message_id, markup)
+            bot.answer_callback_query(call.id)
+            return
         if data == "dl_cancel":
             cancelled = cancel_download(user_id)
             bot.answer_callback_query(call.id, "Cancelling..." if cancelled else "No active download")
@@ -327,10 +340,10 @@ def callback_inline(call):
             if str(user_id) != req_user_id:
                 return
             search = user_search_cache.get(user_id)
-            if not search or search['id'] != int(search_id) or int(index) >= len(search['entries']):
+            if not search or search['id'] != int(search_id) or int(index) >= len(filtered_entries(search)):
                 bot.send_message(chat_id, tl(lang, 'expired_search'))
                 return
-            entry = search['entries'][int(index)]
+            entry = filtered_entries(search)[int(index)]
             threading.Thread(target=run_download, args=(chat_id, call.from_user, message_id, entry), daemon=True).start()
             return
 

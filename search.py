@@ -14,23 +14,43 @@ from texts import tl
 NUMBER_EMOJI = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣"]
 
 
+def filtered_entries(search):
+    entries = search.get('entries', [])
+    mode = search.get('filter', 'all')
+    if mode == 'short':
+        return [e for e in entries if e.get('duration') is None or e.get('duration') <= 300]
+    if mode == 'original':
+        return [e for e in entries if not any(w in e.get('title', '').casefold() for w in
+                ('remix', 'cover', 'live', 'karaoke', 'slowed', 'sped up'))]
+    if mode in ('yt', 'sc', 'deezer', 'bandcamp'):
+        return [e for e in entries if e.get('source') == mode]
+    return entries
+
+
 def generate_search_message(user_id):
     search = user_search_cache.get(user_id)
     if not search:
         return None, None
     lang = get_lang(user_id)
+    entries = filtered_entries(search)
     markup = types.InlineKeyboardMarkup(row_width=5)
     text = tl(lang, 'found_hdr', q=h(short(search['query'], 50))) + "\n\n"
     buttons = []
-    for i, entry in enumerate(search['entries']):
-        source = {'yt': 'YouTube', 'sc': 'SoundCloud'}.get(entry.get('source'), 'Music')
-        text += (f"{NUMBER_EMOJI[i]} <b>{h(short(entry['title'], 60))}</b>\n"
-                 f"??<i>{h(short(entry['uploader'], 35))}</i> ? {format_duration(entry['duration'])} ? {source}\n\n")
-        buttons.append(types.InlineKeyboardButton(f"⬇️ {i + 1}", callback_data=f"dl_{search['id']}_{i}_{user_id}"))
-    text += tl(lang, 'tap_number')
+    for i, entry in enumerate(entries):
+        source = {'yt': 'YouTube', 'sc': 'SoundCloud', 'deezer': 'Deezer', 'bandcamp': 'Bandcamp'}.get(entry.get('source'), 'Music')
+        prefix = "Suggested: " if entry.get('suggested') else ""
+        text += (f"{NUMBER_EMOJI[i]} <b>{prefix}{h(short(entry['title'], 60))}</b>\n"
+                 f"<i>{h(short(entry['uploader'], 35))}</i> | {format_duration(entry['duration'])} | {source}\n\n")
+        buttons.append(types.InlineKeyboardButton(f"Download {i + 1}", callback_data=f"dl_{search['id']}_{i}_{user_id}"))
+    if not entries:
+        text += "No results match this filter. Try All.\n\n"
     markup.row(*buttons)
+    modes = [('All', 'all'), ('Up to 5m', 'short'), ('Original', 'original'),
+             ('YouTube', 'yt'), ('SoundCloud', 'sc'), ('Deezer', 'deezer'), ('Bandcamp', 'bandcamp')]
+    markup.row(*[types.InlineKeyboardButton(("[x] " if search.get('filter', 'all') == mode else "") + label,
+                                             callback_data=f"sf_{mode}_{user_id}") for label, mode in modes])
     markup.add(types.InlineKeyboardButton(tl(lang, 'close'), callback_data="back_to_menu"))
-    return text, markup
+    return text + tl(lang, 'tap_number'), markup
 
 
 def search_music(message, query, search_type="Текст", status_msg=None, user=None):
@@ -61,6 +81,6 @@ def search_music(message, query, search_type="Текст", status_msg=None, user
         safe_edit(tl(lang, 'not_found'), chat_id, msg.message_id)
         return
 
-    user_search_cache[user.id] = {'id': next(search_counter), 'query': query, 'entries': entries, 'ts': time.time()}
+    user_search_cache[user.id] = {'id': next(search_counter), 'query': query, 'entries': entries, 'filter': 'all', 'ts': time.time()}
     text, markup = generate_search_message(user.id)
     safe_edit(text, chat_id, msg.message_id, markup)

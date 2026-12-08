@@ -209,15 +209,21 @@ def convert_markup(markup):
     for row in markup.keyboard:
         new_row = []
         for button in row:
-            text = getattr(button, 'text', '') or ''
+            is_dict = isinstance(button, dict)
+            text = (button.get('text', '') if is_dict else getattr(button, 'text', '')) or ''
             match = _state['start_regex'].match(text)
             rest = text[match.end():].lstrip() if match else ''
             emoji_id = _state['map'].get(canon_key(match.group(0))) if match else None
-            if emoji_id and rest:                   # кнопка только из эмодзи (❌, ◀️) остаётся как есть
-                new_button = copy.copy(button)
-                new_button.__class__ = IconButton
-                new_button.text = rest
-                new_button.icon_custom_emoji_id = emoji_id
+            if emoji_id and rest:                   # emoji-only controls stay unchanged
+                if is_dict:
+                    new_button = dict(button)
+                    new_button['text'] = rest
+                    new_button['icon_custom_emoji_id'] = str(emoji_id)
+                else:
+                    new_button = copy.copy(button)
+                    new_button.__class__ = IconButton
+                    new_button.text = rest
+                    new_button.icon_custom_emoji_id = emoji_id
                 new_row.append(new_button)
                 changed = True
             else:

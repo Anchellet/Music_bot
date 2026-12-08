@@ -1,5 +1,6 @@
 """Поиск и скачивание музыки: YouTube, YouTube Music, SoundCloud, ссылки."""
 import os
+import difflib
 import re
 import time
 import threading
@@ -104,8 +105,30 @@ def flat_search(source, query):
     return entries[:5]
 
 
+def _deezer_search(query):
+    response = requests.get("https://api.deezer.com/search", params={"q": query, "limit": 5}, timeout=7)
+    response.raise_for_status()
+    tracks = (response.json() or {}).get("data") or []
+    entries = []
+    for track in tracks:
+        artist = (track.get("artist") or {}).get("name")
+        title = track.get("title")
+        if not title or not artist:
+            continue
+        entries.append({"key": f"deezer:{track.get('id')}", "source": "deezer",
+                        "url": track.get("link") or "", "title": title, "uploader": artist,
+                        "duration": track.get("duration"), "thumb": (track.get("album") or {}).get("cover_medium")})
+    return entries
+
+
+def _similarity(query, entry):
+    wanted = " ".join(re.findall(r"\w+", query.casefold()))
+    candidate = " ".join(re.findall(r"\w+", f"{entry.get('uploader', '')} {entry.get('title', '')}".casefold()))
+    return difflib.SequenceMatcher(None, wanted, candidate).ratio()
+
+
 def search_tracks(query):
-    """Use a TTL cache and single-flight locks to coalesce duplicate searches."""
+    """Use cached provider searches and coalesce concurrent duplicate queries."""
     normalized = " ".join(query.casefold().split())
     key = normalized
     lock = _lock_for_search(key)
@@ -115,20 +138,35 @@ def search_tracks(query):
         if cached and now - cached[0] < SEARCH_TTL_SEC:
             return list(cached[1])
 
-        order = ('sc', 'yt') if yt_is_blocked() else ('yt', 'ytm', 'sc')
+        order = ('sc', 'deezer', 'yt') if yt_is_blocked() else ('yt', 'ytm', 'sc', 'deezer')
         entries = []
         errors = []
+        source_used = None
         for source in order:
             try:
-                entries = flat_search(source, query)
+                entries = _deezer_search(query) if source == 'deezer' else flat_search(source, query)
+                source_used = source if entries else source_used
             except Exception as e:
                 print(f"[SEARCH {source}] {e}")
                 errors.append(f"{source}: {e}")
-                mark_yt_blocked(e)
+                if source in ('yt', 'ytm'):
+                    mark_yt_blocked(e)
             if entries:
                 break
+        if source_used == 'deezer':
+            for item in entries:
+                item['suggested'] = True
         if len(search_ttl_cache) > 200:
             search_ttl_cache.clear()
+        # If providers found nothing, offer likely typo corrections from the metadata catalog.
+        if not entries:
+            try:
+                suggestions = _deezer_search(query)
+                entries = [item for item in suggestions if _similarity(query, item) >= 0.42][:5]
+                for item in entries:
+                    item['suggested'] = True
+            except Exception:
+                pass
         # Briefly cache empty results too, preventing repeated bursts for unavailable queries.
         search_ttl_cache[key] = (time.time(), entries)
         if not entries and len(errors) == len(order):
@@ -160,8 +198,10 @@ def download_audio(entry, work_dir, performer, title, hook, cancel_event=None):
     if entry['source'] == 'yt':
         if not yt_is_blocked():
             targets.append(('yt', entry['url']))
-    else:
+    elif entry['source'] == 'sc':
         targets.append(('sc', entry['url']))
+    elif entry['source'] == 'bandcamp':
+        targets.append(('yt', entry['url']))
     targets.append(('sc', f"scsearch1:{performer} {title}"))
     if entry['source'] != 'yt' and not yt_is_blocked():
         targets.append(('yt', f"ytsearch1:{performer} {title} audio"))   # если SoundCloud не отдал, ищем на YouTube
@@ -202,6 +242,7 @@ YT_HOSTS = ('youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be')
 
 
 SC_HOSTS = ('soundcloud.com', 'm.soundcloud.com', 'on.soundcloud.com')
+BANDCAMP_HOSTS = ('bandcamp.com',)
 
 
 def youtube_oembed(url):
@@ -219,9 +260,10 @@ def entry_from_link(url, lang=DEFAULT_LANG):
         host = host[4:]
     is_yt = host in YT_HOSTS
     is_sc = host in SC_HOSTS
-    if not (is_yt or is_sc):
+    is_bandcamp = host in BANDCAMP_HOSTS or host.endswith('.bandcamp.com')
+    if not (is_yt or is_sc or is_bandcamp):
         raise UserError(tl(lang, 'link_bad'))
-    source = 'yt' if is_yt else 'sc'
+    source = 'yt' if is_yt else ('sc' if is_sc else 'bandcamp')
 
     try:
         with yt_dlp.YoutubeDL({**ydl_base(), 'socket_timeout': 12}) as ydl:

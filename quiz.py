@@ -272,8 +272,12 @@ def _level_candidates(tracks, level):
     return found if len(found) >= 12 else tracks
 
 
-def make_question(level='medium'):
+def make_question(level='medium', theme='mix'):
     tracks = load_pool()
+    if theme in ('ru', 'ua', 'world'):
+        themed = [track for track in tracks if track.get('group') == theme]
+        if len(themed) >= 8:
+            tracks = themed
     if len(tracks) < 8:
         raise RuntimeError("мало известных треков для викторины")
     candidates = _level_candidates(tracks, level)
@@ -336,7 +340,8 @@ def start_round(chat_id, lang, series=None, level='medium', reserved=False):
     try:
         level = series['level'] if series else level
         sec = LEVEL_SEC[level]
-        question = make_question(level)
+        theme = series.get('theme', get_kv(f'quiz_theme_{chat_id}', 'mix')) if series else get_kv(f'quiz_theme_{chat_id}', 'mix')
+        question = make_question(level, theme)
         round_id = next(_round_ids)
         text = (tl(lang, 'qz_question_series', n=series['done'] + 1, total=series['total'], sec=sec)
                 if series else tl(lang, 'qz_question', sec=sec))
@@ -465,7 +470,7 @@ def _series_step(chat_id, lang, series):
 def begin_game(chat_id, lang, level, auto=False, reserved=False):
     """Автовикторина — один вопрос, обычная игра — серия вопросов (число зависит от уровня и типа чата)."""
     series = None if auto else {'total': series_len(chat_id, level), 'done': 0, 'score': 0, 'level': level,
-                                'scores': {}, 'idle': 0}
+                                'scores': {}, 'idle': 0, 'theme': get_kv(f'quiz_theme_{chat_id}', 'mix')}
     return start_round(chat_id, lang, series, level, reserved)
 
 
@@ -775,6 +780,25 @@ def quiz_settings_command(message):
     add_user(user.id, user.username, user.language_code)
     touch_chat(message.chat)
     show_panel(message.chat.id, user)
+
+
+@bot.message_handler(commands=['quiztheme'])
+def quiz_theme_command(message):
+    user = message.from_user
+    if user is None or not _addressed_to_me(message):
+        return
+    chat_id = message.chat.id
+    if chat_id < 0 and not is_chat_admin(chat_id, user.id):
+        bot.reply_to(message, tl(get_lang(user.id), 'qz_only_admins'))
+        return
+    args = (message.text or '').split()[1:]
+    theme = args[0].lower() if args else ''
+    themes = ('mix', 'ru', 'ua', 'world')
+    if theme not in themes:
+        bot.reply_to(message, 'Use /quiztheme mix, ru, ua, or world')
+        return
+    set_kv(f'quiz_theme_{chat_id}', theme)
+    bot.reply_to(message, f'Quiz theme set: {theme}')
 
 
 @bot.message_handler(commands=['quizevery'])

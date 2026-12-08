@@ -8,7 +8,7 @@ import threading
 from telebot import types
 
 from achievements import bump, check_achievements
-from config import ADMIN_ID, BOT_USERNAME, CAPTION, INLINE_CAPTION, MAX_DURATION_SEC, MAX_FILE_SIZE_MB, STORAGE_CHAT_ID, DownloadCancelled, UserError, bot, busy, busy_lock, download_slots, inline_entries, pool
+from config import ADMIN_ID, BOT_USERNAME, CAPTION, INLINE_CAPTION, MAX_DURATION_SEC, MAX_FILE_SIZE_MB, MAX_PARALLEL_DOWNLOADS, STORAGE_CHAT_ID, DownloadCancelled, UserError, bot, busy, busy_lock, download_slots, inline_entries, pool
 from database import get_cached_track, get_lang, save_cached_track, save_inline_cache, save_to_history
 from errors import report_error, user_ctx
 from helpers import clean_metadata, fetch_bytes, h, make_temp_dir, make_thumb, progress_bar, safe_edit, trim_memory, write_log
@@ -81,7 +81,12 @@ def run_download(chat_id, user, status_id, entry):
     work_dir = None
     got_slot = False
     try:
-        safe_edit(tl(lang, 'queued', header=h(entry.get('title', ''))), chat_id, status_id, _cancel_markup())
+        with busy_lock:
+            queued_ahead = max(0, len(busy) - MAX_PARALLEL_DOWNLOADS)
+        duration = entry.get('duration') or 180
+        eta_seconds = max(8, int(duration * 0.12 + 8 + queued_ahead * 25))
+        safe_edit(tl(lang, 'queued', header=h(entry.get('title', ''))) +
+                  f"\nApprox. wait: {eta_seconds} sec", chat_id, status_id, _cancel_markup())
         if entry.get('duration') and entry['duration'] > MAX_DURATION_SEC:
             safe_edit(tl(lang, 'too_long', mins=MAX_DURATION_SEC // 60), chat_id, status_id)
             return
