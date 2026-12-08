@@ -27,6 +27,11 @@ from helpers import h
 from emoji_utils import DEFAULT_BMP, KEYCAP, VS16, ZWJ, canon_key, emoji_key, key_pattern
 
 
+# Runtime cache and original Telegram methods wrapped by premium emoji support.
+_state = {'map': {}, 'regex': None, 'start_regex': None, 'on': True, 'failures': [], 'buttons_ok': None}
+_orig = {}
+
+
 def _drop_bad_rows():
     """Чистит базу от мусорных ключей прошлых версий (цифры, буквы…) и приводит старые ключи к каноническому виду."""
     for table, extra in (("emoji_map", "custom_id, pack"), ("emoji_alts", "custom_id, pack, ord")):
