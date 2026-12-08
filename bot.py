@@ -13,13 +13,17 @@ from database import init_db
 from errors import AdminExceptionHandler
 from helpers import clear_old_files, trim_memory
 from premium_emoji import install_premium_emoji
+from duels import duel_scheduler
 from quiz import quiz_scheduler
+from recap import recap_scheduler
 
 # Обработчики регистрируются при импорте модулей. Порядок важен:
 # сначала команды, затем общий обработчик текста, затем остальное.
 import commands  # noqa: F401
 import admin  # noqa: F401
 import quiz  # noqa: F401
+import duels  # noqa: F401   (до messages: иначе общий обработчик текста перехватит /duel)
+import recap  # noqa: F401   (до messages: иначе общий обработчик текста перехватит /recap)
 import premium_emoji  # noqa: F401
 import messages  # noqa: F401
 import callbacks  # noqa: F401
@@ -79,6 +83,8 @@ if __name__ == '__main__':
     threading.Thread(target=release_watcher, daemon=True).start()
     threading.Thread(target=backup_scheduler, daemon=True).start()
     threading.Thread(target=quiz_scheduler, daemon=True).start()
+    threading.Thread(target=duel_scheduler, daemon=True).start()
+    threading.Thread(target=recap_scheduler, daemon=True).start()
     bot.exception_handler = AdminExceptionHandler()
     if SET_PROFILE_TEXTS:
         setup_bot_profile()

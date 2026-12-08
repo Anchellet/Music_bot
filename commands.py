@@ -1,5 +1,6 @@
 """Команды бота: /start, /help, /song, /artist, /playlist и другие."""
 import os
+import re
 import threading
 
 from achievements import achievements_view
@@ -27,9 +28,17 @@ def send_welcome(message):
     existed = db("SELECT 1 FROM users WHERE user_id = ?", (user.id,), "one") is not None
     add_user(user.id, user.username, user.language_code)
     parts = (message.text or "").split(maxsplit=1)
-    if len(parts) > 1 and REF_CODE_RE.match(parts[1].strip()):
+    payload = parts[1].strip() if len(parts) > 1 else ""
+    duel_match = re.fullmatch(r"duel_(\d+)", payload)
+    if duel_match:
+        from duels import accept_duel_link
+        threading.Thread(target=accept_duel_link, args=(user, int(duel_match.group(1)), message.chat.id),
+                         daemon=True).start()
+        if existed:
+            return                      # человек уже знает бота: приветствие не нужно, сразу дуэль
+    elif payload and REF_CODE_RE.match(payload):
         try:
-            record_ref(user.id, parts[1].strip(), is_new=not existed)
+            record_ref(user.id, payload, is_new=not existed)
         except Exception as e:
             print(f"[ССЫЛКИ] {e}")
     lang = get_lang(user.id)

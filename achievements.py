@@ -19,11 +19,13 @@ ACHIEVEMENTS = [
     ('shazam5', '🎤', 'shazam', 5), ('lyrics10', '📜', 'lyrics', 10), ('edits3', '✏️', 'edits', 3),
     ('night', '🦉', 'night', 1),
     ('quiz5', '🧠', 'quiz_correct', 5), ('quiz25', '🎓', 'quiz_correct', 25),
+    ('duel1', '⚔️', 'duel_wins', 1), ('duel10', '🤺', 'duel_wins', 10), ('champ', '🥇', 'quiz_champ', 1),
 ]
 
 
 METRIC_TEXT = {'tracks': 'd_tracks', 'streak': 'd_streak', 'artists': 'd_artists', 'playlists': 'd_playlists',
-               'pltracks': 'd_pltracks', 'shazam': 'd_shazam', 'lyrics': 'd_lyrics', 'edits': 'd_edits', 'night': 'd_night', 'quiz_correct': 'd_quiz'}
+               'pltracks': 'd_pltracks', 'shazam': 'd_shazam', 'lyrics': 'd_lyrics', 'edits': 'd_edits', 'night': 'd_night', 'quiz_correct': 'd_quiz',
+               'duel_wins': 'd_duel', 'quiz_champ': 'd_champ'}
 
 
 def bump(user_id, key, chat_id=None):
