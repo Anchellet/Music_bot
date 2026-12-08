@@ -5,10 +5,11 @@ from io import BytesIO
 import telebot
 from telebot import types
 
-from config import ADMIN_ID, bot
-from database import bot_link, get_all_users, get_total_stats, make_ref_code, ref_summary, ref_users
+from config import ADMIN_ID, DATA_DIR, DB_FILE, MAX_PARALLEL_DOWNLOADS, busy, busy_lock, bot
+from database import bot_link, db, get_all_users, get_recent_errors, get_total_stats, make_ref_code, ref_summary, ref_users
 from backup import pending_restore, send_backup
 import os
+import shutil
 from errors import report_error
 from helpers import h, now_str, safe_edit
 from stats import send_stats
@@ -104,6 +105,43 @@ def admin_mem_command(message):
              f"База: {size(DB_FILE):.1f} МБ (+ журнал {size(DB_FILE + '-wal'):.1f} МБ), временные файлы: {folder / 1024 / 1024:.1f} МБ", "",
              "Кэши в памяти:"] + [f"• {name}: {count}" for name, count in caches.items()]
     bot.send_message(message.chat.id, "\n".join(lines), parse_mode='HTML')
+
+
+
+
+@bot.message_handler(commands=['health', 'diag'])
+def admin_health_command(message):
+    """Show safe runtime diagnostics for the bot administrator."""
+    if message.from_user is None or message.from_user.id != ADMIN_ID:
+        return
+    from config import VERSION
+    try:
+        db_state = db("PRAGMA quick_check", fetch="one")[0]
+    except Exception as exc:
+        db_state = f"check failed: {type(exc).__name__}"
+    try:
+        db_size = os.path.getsize(DB_FILE) / (1024 * 1024) if os.path.exists(DB_FILE) else 0
+        free_gb = shutil.disk_usage(DATA_DIR).free / (1024 ** 3)
+    except OSError:
+        db_size, free_gb = 0, 0
+    with busy_lock:
+        active = len(busy)
+    lines = [
+        "<b>Bot health</b>",
+        f"Version: <code>{h(VERSION)}</code>",
+        f"SQLite: <b>{h(db_state)}</b> | database {db_size:.1f} MB",
+        f"Free disk: {free_gb:.1f} GB",
+        f"Active downloads: {active}/{MAX_PARALLEL_DOWNLOADS}",
+        "", "Recent errors:",
+    ]
+    try:
+        errors = get_recent_errors(5)
+        lines.extend(f"- {h(ts)} | {h(place)}: <code>{h((text or '')[:180])}</code>" for ts, place, text in errors)
+        if not errors:
+            lines.append("- No recent errors")
+    except Exception:
+        lines.append("- Error log unavailable")
+    bot.send_message(message.chat.id, "\n".join(lines)[:4000], parse_mode='HTML')
 
 
 @bot.message_handler(commands=['backup'])

@@ -23,8 +23,9 @@ def generate_search_message(user_id):
     text = tl(lang, 'found_hdr', q=h(short(search['query'], 50))) + "\n\n"
     buttons = []
     for i, entry in enumerate(search['entries']):
+        source = {'yt': 'YouTube', 'sc': 'SoundCloud'}.get(entry.get('source'), 'Music')
         text += (f"{NUMBER_EMOJI[i]} <b>{h(short(entry['title'], 60))}</b>\n"
-                 f"  <i>{h(short(entry['uploader'], 35))}</i> · {format_duration(entry['duration'])}\n\n")
+                 f"??<i>{h(short(entry['uploader'], 35))}</i> ? {format_duration(entry['duration'])} ? {source}\n\n")
         buttons.append(types.InlineKeyboardButton(f"⬇️ {i + 1}", callback_data=f"dl_{search['id']}_{i}_{user_id}"))
     text += tl(lang, 'tap_number')
     markup.row(*buttons)

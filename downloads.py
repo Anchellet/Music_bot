@@ -3,11 +3,12 @@ import datetime
 import os
 import shutil
 import time
+import threading
 
 from telebot import types
 
 from achievements import bump, check_achievements
-from config import ADMIN_ID, BOT_USERNAME, CAPTION, INLINE_CAPTION, MAX_DURATION_SEC, MAX_FILE_SIZE_MB, STORAGE_CHAT_ID, UserError, bot, busy, busy_lock, download_slots, inline_entries, pool
+from config import ADMIN_ID, BOT_USERNAME, CAPTION, INLINE_CAPTION, MAX_DURATION_SEC, MAX_FILE_SIZE_MB, STORAGE_CHAT_ID, DownloadCancelled, UserError, bot, busy, busy_lock, download_slots, inline_entries, pool
 from database import get_cached_track, get_lang, save_cached_track, save_inline_cache, save_to_history
 from errors import report_error, user_ctx
 from helpers import clean_metadata, fetch_bytes, h, make_temp_dir, make_thumb, progress_bar, safe_edit, trim_memory, write_log
@@ -15,8 +16,24 @@ from sources import download_audio, entry_from_link
 from texts import DEFAULT_LANG, tl
 from tracks import register_track, send_audio_safe
 
+_cancel_lock = threading.Lock()
+_cancel_events = {}
 
-def make_progress_hook(chat_id, message_id, header, inline_id=None, lang=DEFAULT_LANG):
+def cancel_download(user_id):
+    with _cancel_lock:
+        event = _cancel_events.get(user_id)
+        if event is None:
+            return False
+        event.set()
+        return True
+
+def _cancel_markup():
+    markup = types.InlineKeyboardMarkup()
+    markup.add(types.InlineKeyboardButton("Cancel", callback_data="dl_cancel"))
+    return markup
+
+
+def make_progress_hook(chat_id, message_id, header, inline_id=None, lang=DEFAULT_LANG, cancel_event=None):
     state = {'last': 0.0, 'stage': 'download'}
     interval = 3.5 if inline_id else 2.5
 
@@ -24,9 +41,11 @@ def make_progress_hook(chat_id, message_id, header, inline_id=None, lang=DEFAULT
         if inline_id:
             safe_edit_inline(text, inline_id, inline_loading_markup())
         else:
-            safe_edit(text, chat_id, message_id)
+            safe_edit(text, chat_id, message_id, _cancel_markup())
 
     def hook(d):
+        if cancel_event is not None and cancel_event.is_set():
+            raise DownloadCancelled()
         try:
             if d.get('status') == 'downloading':
                 now = time.time()
@@ -55,10 +74,14 @@ def run_download(chat_id, user, status_id, entry):
             bot.send_message(chat_id, tl(lang, 'busy'))
             return
         busy.add(user_id)
+    cancel_event = threading.Event()
+    with _cancel_lock:
+        _cancel_events[user_id] = cancel_event
 
     work_dir = None
     got_slot = False
     try:
+        safe_edit(tl(lang, 'queued', header=h(entry.get('title', ''))), chat_id, status_id, _cancel_markup())
         if entry.get('duration') and entry['duration'] > MAX_DURATION_SEC:
             safe_edit(tl(lang, 'too_long', mins=MAX_DURATION_SEC // 60), chat_id, status_id)
             return
@@ -80,7 +103,9 @@ def run_download(chat_id, user, status_id, entry):
         # 2) Ограничиваем число одновременных загрузок
         if not download_slots.acquire(blocking=False):
             safe_edit(tl(lang, 'queued', header=header), chat_id, status_id)
-            download_slots.acquire()
+            while not download_slots.acquire(timeout=0.5):
+                if cancel_event.is_set():
+                    raise DownloadCancelled()
         got_slot = True
 
         safe_edit(tl(lang, 'downloading', header=header, bar=progress_bar(0), pct=0), chat_id, status_id)
@@ -88,8 +113,8 @@ def run_download(chat_id, user, status_id, entry):
         work_dir = make_temp_dir()
         thumb_future = pool.submit(fetch_bytes, entry.get('thumb'))  # обложка грузится параллельно
 
-        hook = make_progress_hook(chat_id, status_id, header, lang=lang)
-        info, mp3_file = download_audio(entry, work_dir, performer, title, hook)
+        hook = make_progress_hook(chat_id, status_id, header, lang=lang, cancel_event=cancel_event)
+        info, mp3_file = download_audio(entry, work_dir, performer, title, hook, cancel_event=cancel_event)
 
         size_mb = os.path.getsize(mp3_file) / (1024 * 1024)
         if size_mb > MAX_FILE_SIZE_MB:
@@ -112,6 +137,8 @@ def run_download(chat_id, user, status_id, entry):
             sent = send_audio_safe(chat_id, audio, title, performer, thumb_path, duration)
         finish_download(chat_id, user, status_id, sent, title, performer, entry, cached_hit=False)
 
+    except DownloadCancelled:
+        safe_edit("Download cancelled.", chat_id, status_id)
     except UserError as e:
         safe_edit(str(e), chat_id, status_id)
     except Exception as e:
@@ -123,6 +150,8 @@ def run_download(chat_id, user, status_id, entry):
             download_slots.release()
         with busy_lock:
             busy.discard(user_id)
+        with _cancel_lock:
+            _cancel_events.pop(user_id, None)
         if work_dir:
             shutil.rmtree(work_dir, ignore_errors=True)
         trim_memory()

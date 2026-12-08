@@ -11,7 +11,7 @@ from database import add_user, get_global_top, get_lang, rename_playlist
 from bulk import handle_any_link
 from errors import report_error, user_ctx
 from helpers import get_waiting, h, safe_edit, short, too_fast, write_log
-from keyboards import profile_view
+from keyboards import get_main_menu, get_more_menu, profile_view
 from playlists import create_and_add, playlist_view, playlists_view
 from quiz import show_panel
 from search import search_music
@@ -39,6 +39,12 @@ def handle_text(message):
         waiting.pop(user_id, None)
         admin_states.pop(user_id, None)
 
+    if action == 'm_more':
+        bot.send_message(message.chat.id, tl(lang, 'm_more'), reply_markup=get_more_menu(user_id))
+        return
+    if action == 'm_menu':
+        bot.send_message(message.chat.id, tl(lang, 'm_menu'), reply_markup=get_main_menu(user_id))
+        return
     if action == 'm_search':
         bot.reply_to(message, tl(lang, 'tip_search'))
         return

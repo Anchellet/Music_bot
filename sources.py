@@ -2,18 +2,34 @@
 import os
 import re
 import time
+import threading
 from urllib.parse import quote
 from urllib.parse import urlparse
 
 import requests
 import yt_dlp
 
-from config import MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
+from config import DownloadCancelled, MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
 from errors import report_error
 from texts import DEFAULT_LANG, tl
 
 
-yt_blocked_until = 0.0                 # YouTube временно не отдаёт треки -> идём в SoundCloud
+yt_blocked_until = 0.0
+_search_locks_guard = threading.Lock()
+_search_locks = {}
+
+
+def _lock_for_search(key):
+    with _search_locks_guard:
+        lock = _search_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _search_locks[key] = lock
+        if len(_search_locks) > 256:
+            for old_key in list(_search_locks)[:128]:
+                if old_key != key and not _search_locks[old_key].locked():
+                    _search_locks.pop(old_key, None)
+        return lock                 # YouTube временно не отдаёт треки -> идём в SoundCloud
 
 
 def ydl_base():
@@ -89,32 +105,38 @@ def flat_search(source, query):
 
 
 def search_tracks(query):
-    key = query.lower()
-    cached = search_ttl_cache.get(key)
-    if cached and time.time() - cached[0] < SEARCH_TTL_SEC:
-        return cached[1]
-    order = ('sc', 'yt') if yt_is_blocked() else ('yt', 'ytm', 'sc')
-    entries = []
-    errors = []
-    for source in order:
-        try:
-            entries = flat_search(source, query)
-        except Exception as e:
-            print(f"[ПОИСК {source}] {e}")
-            errors.append(f"{source}: {e}")
-            mark_yt_blocked(e)
-        if entries:
-            break
-    if not entries and len(errors) == len(order):
-        raise RuntimeError("Все источники поиска не отвечают: " + " | ".join(errors)[:300])
-    if entries:
+    """Use a TTL cache and single-flight locks to coalesce duplicate searches."""
+    normalized = " ".join(query.casefold().split())
+    key = normalized
+    lock = _lock_for_search(key)
+    with lock:
+        now = time.time()
+        cached = search_ttl_cache.get(key)
+        if cached and now - cached[0] < SEARCH_TTL_SEC:
+            return list(cached[1])
+
+        order = ('sc', 'yt') if yt_is_blocked() else ('yt', 'ytm', 'sc')
+        entries = []
+        errors = []
+        for source in order:
+            try:
+                entries = flat_search(source, query)
+            except Exception as e:
+                print(f"[SEARCH {source}] {e}")
+                errors.append(f"{source}: {e}")
+                mark_yt_blocked(e)
+            if entries:
+                break
         if len(search_ttl_cache) > 200:
             search_ttl_cache.clear()
+        # Briefly cache empty results too, preventing repeated bursts for unavailable queries.
         search_ttl_cache[key] = (time.time(), entries)
-    return entries
+        if not entries and len(errors) == len(order):
+            raise RuntimeError("All search sources failed: " + " | ".join(errors)[:300])
+        return list(entries)
 
 
-def download_audio(entry, work_dir, performer, title, hook):
+def download_audio(entry, work_dir, performer, title, hook, cancel_event=None):
     """Пробует источники по очереди: прямая ссылка, затем поиск того же трека в SoundCloud."""
     outtmpl = os.path.join(work_dir, 'audio.%(ext)s')
     mp3_path = os.path.join(work_dir, 'audio.mp3')
@@ -147,6 +169,8 @@ def download_audio(entry, work_dir, performer, title, hook):
     last_error = None
     for source, target in targets:
         try:
+            if cancel_event is not None and cancel_event.is_set():
+                raise DownloadCancelled()
             opts = dict(base_opts)
             if source == 'sc':
                 opts.pop('cookiefile', None)
@@ -161,6 +185,8 @@ def download_audio(entry, work_dir, performer, title, hook):
                 os.remove(mp3_path)
                 raise RuntimeError("получен только фрагмент трека")
             return info, mp3_path
+        except DownloadCancelled:
+            raise
         except Exception as e:
             last_error = e
             print(f"[ИСТОЧНИК {source}] {e}")

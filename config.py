@@ -1,4 +1,4 @@
-"""Настройки, переменные окружения и общее состояние бота."""
+﻿"""Настройки, переменные окружения и общее состояние бота."""
 import itertools
 import math
 import os
@@ -72,7 +72,7 @@ LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 DOWNLOADS = "downloads"
 
 
-VERSION = "1.6"
+VERSION = "1.7"
 
 
 MAX_FILE_SIZE_MB = _int_env("MAX_FILE_SIZE_MB", 49)            # лимит Telegram для ботов - 50 МБ
@@ -81,7 +81,7 @@ MAX_FILE_SIZE_MB = _int_env("MAX_FILE_SIZE_MB", 49)            # лимит Tele
 MAX_DURATION_SEC = _int_env("MAX_DURATION_SEC", 15 * 60)       # дольше 15 минут не качаем
 
 
-MAX_PARALLEL_DOWNLOADS = 3       # одновременных загрузок (бережём память и процессор)
+MAX_PARALLEL_DOWNLOADS = _int_env("MAX_PARALLEL_DOWNLOADS", 3)
 
 
 MAX_TRACKS_IN_MEMORY = _int_env("MAX_TRACKS_IN_MEMORY", 300)
@@ -192,6 +192,10 @@ pool = ThreadPoolExecutor(max_workers=POOL_WORKERS, thread_name_prefix="music-bo
 inline_entries = SynchronizedOrderedDict()         # id инлайн-результата -> трек (чтобы скачать после выбора)
 
 
+class DownloadCancelled(Exception):
+    """Raised when a user cancels an active download."""
+
+
 class UserError(Exception):
     """Ошибка с готовым текстом для пользователя."""
 
@@ -199,3 +203,4 @@ class UserError(Exception):
 quiz_rounds = SynchronizedDict()        # id раунда -> состояние
 quiz_active = SynchronizedDict()        # chat_id -> id идущего раунда
 bulk_jobs = SynchronizedDict()          # user_id -> состояние скачивания плейлиста
+

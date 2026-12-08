@@ -249,6 +249,12 @@ def touch_activity(user_id):
     db("INSERT OR IGNORE INTO daily_activity (day, user_id) VALUES (?, ?)", (day, user_id))
 
 
+def get_recent_errors(limit=5):
+    """Return a bounded list of recent error log records for admin diagnostics."""
+    limit = max(1, min(int(limit), 20))
+    return db("SELECT ts, place, message FROM errors_log ORDER BY id DESC LIMIT ?", (limit,), "all")
+
+
 def log_error(place, message):
     db("INSERT INTO errors_log (ts, place, message) VALUES (?, ?, ?)", (now_str(), place[:80], message[:300]))
     db("DELETE FROM errors_log WHERE id NOT IN (SELECT id FROM errors_log ORDER BY id DESC LIMIT 500)")

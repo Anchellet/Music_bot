@@ -12,7 +12,7 @@ from bulk import handle_bulk_callback
 from artists import pick_cache, show_artist, subs_view, toggle_subscription
 from config import ADMIN_ID, CAPTION, LOG_FILE, admin_states, bot, user_search_cache, waiting
 from database import add_to_favorites, add_track_to_playlist, backup_db_copy, clear_favorites, db, get_favorites, get_history, get_lang, group_playlist, pl_row, set_lang, user_playlists
-from downloads import run_download
+from downloads import cancel_download, run_download
 from errors import report_error, user_ctx
 from helpers import apply_user_commands, h, safe_edit, short, tail_log
 from keyboards import back_to_profile_markup, get_main_menu, lang_markup, profile_view
@@ -314,6 +314,10 @@ def callback_inline(call):
             return
 
         # --- поиск и загрузка ---
+        if data == "dl_cancel":
+            cancelled = cancel_download(user_id)
+            bot.answer_callback_query(call.id, "Cancelling..." if cancelled else "No active download")
+            return
         if data.startswith("dl_"):
             parts = data.split("_")
             if len(parts) != 4:  # кнопки от старых версий

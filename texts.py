@@ -14,7 +14,7 @@ from texts_data import _T
 TEXTS = {code: {key: values[i] for key, values in _T.items()} for i, code in enumerate(LANG_ORDER)}
 
 
-MENU_KEYS = ('m_search', 'm_shazam', 'm_edit', 'm_playlists', 'm_suggest', 'm_quiz', 'm_profile', 'm_top', 'm_help')
+MENU_KEYS = ('m_search', 'm_shazam', 'm_edit', 'm_playlists', 'm_suggest', 'm_quiz', 'm_profile', 'm_top', 'm_help', 'm_more', 'm_menu')
 
 
 # любая кнопка меню на любом языке -> действие

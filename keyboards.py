@@ -12,11 +12,20 @@ def get_main_menu(user_id=None):
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2,
                                        input_field_placeholder=tl(lang, 'm_placeholder'))
     # сверху то, чем пользуются чаще всего, снизу редкое и служебное
+    # Primary actions first; related actions share rows for quick scanning.
     markup.add(types.KeyboardButton(tl(lang, 'm_search')), types.KeyboardButton(tl(lang, 'm_shazam')))
     markup.add(types.KeyboardButton(tl(lang, 'm_playlists')), types.KeyboardButton(tl(lang, 'm_suggest')))
-    markup.add(types.KeyboardButton(tl(lang, 'm_top')), types.KeyboardButton(tl(lang, 'm_quiz')))
-    markup.add(types.KeyboardButton(tl(lang, 'm_profile')), types.KeyboardButton(tl(lang, 'm_edit')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_quiz')), types.KeyboardButton(tl(lang, 'm_profile')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_more')))
+    return markup
+
+
+def get_more_menu(user_id=None):
+    lang = get_lang(user_id) if user_id else DEFAULT_LANG
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    markup.add(types.KeyboardButton(tl(lang, 'm_top')), types.KeyboardButton(tl(lang, 'm_edit')))
     markup.add(types.KeyboardButton(tl(lang, 'm_help')))
+    markup.add(types.KeyboardButton(tl(lang, 'm_menu')))
     return markup
 
 
