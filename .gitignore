@@ -1,4 +1,5 @@
 .env
+cookies.txt
 *.db
 bot_logs.txt
 downloads/
