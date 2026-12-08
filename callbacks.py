@@ -238,7 +238,7 @@ def send_lyrics(chat_id, reply_to_message, data, user_id=None):
 
 @bot.callback_query_handler(func=lambda call: True)
 def callback_inline(call):
-    if call.data and call.data.startswith(("qz_", "qzdl_", "qs_")):
+    if call.data and call.data.startswith(("qz_", "qzdl_", "qs_", "qv_")):
         # викторина сама отвечает на нажатие, чтобы показать подсказку («Верно!», «Не то»)
         try:
             handle_quiz_callback(call, call.data)

@@ -432,7 +432,7 @@ def _status_text():
             "/emojialts 🔥: все картинки из наборов для эмодзи, /emojiuse 🔥 2: выбрать номер\n"
             "/emojimap 🎼 [значок]: обычное эмодзи и сразу за ним премиум-значок из пикера\n"
             "/emojiid: ID эмодзи из сообщения\n/emojiset 🎵 ID: задать вручную\n/emojialias 🎼 🎵: взять картинку другого эмодзи\n"
-            "/emojilist: что заменено\n/emojitest: пробное сообщение\n/emoji on | off: включить или выключить\n/emojiclear yes: очистить карту")
+            "/emojilist: что заменено\n/emojitest: пробное сообщение\n/emoji on | off: включить или выключить\n/emojiremove ссылка: убрать один набор\n/emojiclear yes: очистить всю карту")
 
 
 @bot.message_handler(commands=['emoji'])
@@ -731,6 +731,32 @@ def emoji_test_command(message):
     first = next(iter(sorted(_state['map'])), "🎵")
     markup.add(types.InlineKeyboardButton(f"{first} Кнопка с иконкой", callback_data="noop"))
     bot.send_message(message.chat.id, f"🧪 Проверка премиум-эмодзи:\n\n{sample}", reply_markup=markup)
+
+
+@bot.message_handler(commands=['emojiremove'])
+def emoji_remove_command(message):
+    """/emojiremove ссылка: убирает из карты все эмодзи, взятые из этого набора (остальные наборы остаются)."""
+    if not _admin(message):
+        return
+    args = _args(message)
+    name = _pack_name(args[0]) if args else None
+    if not name:
+        bot.reply_to(message, "Пришли ссылку на набор, который нужно убрать: /emojiremove https://t.me/addemoji/НАЗВАНИЕ")
+        return
+    in_map = db("SELECT COUNT(*) FROM emoji_map WHERE lower(pack) = lower(?)", (name,), "one")[0]
+    in_alts = db("SELECT COUNT(*) FROM emoji_alts WHERE lower(pack) = lower(?)", (name,), "one")[0]
+    if not in_map and not in_alts:
+        packs = [row[0] for row in db("SELECT DISTINCT pack FROM emoji_map WHERE pack != ''", fetch="all")]
+        bot.reply_to(message, f"В карте нет набора «{h(name)}»." + ("\nСейчас есть: " + ", ".join(h(p) for p in packs) if packs else ""),
+                     parse_mode='HTML')
+        return
+    db("DELETE FROM emoji_map WHERE lower(pack) = lower(?)", (name,))
+    db("DELETE FROM emoji_alts WHERE lower(pack) = lower(?)", (name,))
+    _pack_cache.pop(name, None)
+    _after_map_change()
+    rest = "" if _state['map'] else "\nКарта пуста: бот будет использовать обычные эмодзи."
+    bot.send_message(message.chat.id, f"🧹 Набор «{h(name)}» убран: удалено замен {in_map}, вариантов {in_alts}.{rest}\n\n{coverage_text()}",
+                     parse_mode='HTML')
 
 
 @bot.message_handler(commands=['emojiclear'])

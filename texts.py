@@ -690,6 +690,34 @@ _T = {
     'a_champ': ("Чемпион сезона", "Season champion", "Чемпіон сезону"),
     'd_duel': ("победить в дуэлях: {n}", "win duels: {n}", "перемогти в дуелях: {n}"),
     'd_champ': ("выиграть сезон викторины: {n}", "win a quiz season: {n}", "виграти сезон вікторини: {n}"),
+
+    # --- уровни сложности викторины ---
+    'qz_lvl_easy': ("🟢 Лёгкий", "🟢 Easy", "🟢 Легкий"),
+    'qz_lvl_medium': ("🟡 Средний", "🟡 Medium", "🟡 Середній"),
+    'qz_lvl_hard': ("🔴 Сложный", "🔴 Hard", "🔴 Складний"),
+    'qz_lvl_vote_btn': ("🗳 По голосованию", "🗳 By vote", "🗳 За голосуванням"),
+    'qz_level_line': ("🎚 Сложность: <b>{level}</b> · вопросов в игре: {n}", "🎚 Difficulty: <b>{level}</b> · questions per game: {n}",
+                      "🎚 Складність: <b>{level}</b> · питань у грі: {n}"),
+    'qz_level_vote': ("🗳 Сложность: <b>по голосованию</b>: участники выбирают её перед каждой игрой",
+                      "🗳 Difficulty: <b>by vote</b>: members choose it before every game",
+                      "🗳 Складність: <b>за голосуванням</b>: учасники обирають її перед кожною грою"),
+    'qz_vote_title': ("🗳 <b>Выберите сложность викторины</b>\nГолосование идёт {sec} сек: побеждает вариант с большим числом голосов, при ничьей — средний.\n\n"
+                      "🟢 Лёгкий: {e} вопр. · 🟡 Средний: {m} · 🔴 Сложный: {h}",
+                      "🗳 <b>Choose the quiz difficulty</b>\nVoting lasts {sec} sec: the option with the most votes wins, on a tie the medium one.\n\n"
+                      "🟢 Easy: {e} questions · 🟡 Medium: {m} · 🔴 Hard: {h}",
+                      "🗳 <b>Оберіть складність вікторини</b>\nГолосування триває {sec} сек: перемагає варіант з більшою кількістю голосів, а за рівності — середній.\n\n"
+                      "🟢 Легкий: {e} пит. · 🟡 Середній: {m} · 🔴 Складний: {h}"),
+    'qz_vote_result': ("✅ Выбрана сложность: <b>{level}</b>\nГолоса: 🟢 {e} · 🟡 {m} · 🔴 {h}\n\nПоехали!",
+                       "✅ Difficulty chosen: <b>{level}</b>\nVotes: 🟢 {e} · 🟡 {m} · 🔴 {h}\n\nLet's go!",
+                       "✅ Обрано складність: <b>{level}</b>\nГолоси: 🟢 {e} · 🟡 {m} · 🔴 {h}\n\nПоїхали!"),
+    'qz_vote_none': ("🗳 Никто не проголосовал, играем на уровне: <b>{level}</b>\n\nПоехали!",
+                     "🗳 Nobody voted, we play on: <b>{level}</b>\n\nLet's go!",
+                     "🗳 Ніхто не проголосував, граємо на рівні: <b>{level}</b>\n\nПоїхали!"),
+    'qz_vote_popup': ("Твой голос: {level}", "Your vote: {level}", "Твій голос: {level}"),
+    'qz_vote_over': ("Голосование уже закончилось", "Voting is already over", "Голосування вже закінчилося"),
+    'qz_series_group_final': ("🏁 <b>Игра окончена!</b> ({level}, вопросов: {total})\n\n{rows}", "🏁 <b>Game over!</b> ({level}, questions: {total})\n\n{rows}",
+                              "🏁 <b>Гру закінчено!</b> ({level}, питань: {total})\n\n{rows}"),
+    'qz_series_idle': ("😴 Никто не отвечал, игра остановлена.", "😴 Nobody answered, the game has stopped.", "😴 Ніхто не відповідав, гру зупинено."),
 }
 
 

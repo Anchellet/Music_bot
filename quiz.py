@@ -13,7 +13,7 @@ from telebot import types
 
 from achievements import bump, check_achievements
 from artists import HTTP_HEADERS, deezer
-from config import (QUIZ_ENABLED, QUIZ_FREQUENCIES, QUIZ_ROUND_SEC, QUIZ_SERIES, bot, pool, quiz_active, quiz_rounds)
+from config import QUIZ_ENABLED, QUIZ_FREQUENCIES, bot, pool, quiz_active, quiz_rounds
 from database import (add_counter, add_quiz_points, add_user, db, get_chat_settings, get_kv, get_lang, quiz_top, season_bounds,
                       season_key, season_place, season_top, set_chat_settings, set_kv, touch_chat)
 from errors import report_error
@@ -28,6 +28,15 @@ _pool = {'ts': 0.0, 'tracks': []}
 _round_ids = itertools.count(1)
 _last_manual = {}               # chat_id -> время последнего ручного запуска (защита от спама в группах)
 MANUAL_COOLDOWN_SEC = 60
+
+# --- уровни сложности ---
+LEVELS = ('easy', 'medium', 'hard')
+LEVEL_SEC = {'easy': 75, 'medium': 60, 'hard': 45}                    # время на ответ
+PRIVATE_SERIES = {'easy': 5, 'medium': 7, 'hard': 10}                 # вопросов в игре в личном чате
+GROUP_SERIES = {'easy': 3, 'medium': 5, 'hard': 7}                    # вопросов в игре в группе
+LEVEL_POINTS = {'easy': (1, 2), 'medium': (1, 3), 'hard': (2, 5)}     # очки за верный ответ: (личный чат, группа)
+VOTE_SEC = 20                                                         # сколько длится голосование за сложность
+quiz_votes = {}                 # chat_id -> идущее голосование
 POOL_TTL_SEC = 6 * 3600
 
 
@@ -276,15 +285,34 @@ def _download_preview(track):
     return None
 
 
-def make_question():
+def _level_candidates(tracks, level):
+    """Из каких песен выбираем ответ: лёгкий уровень — самые популярные (по рангу Deezer), сложный — менее известные."""
+    ranks = sorted(t.get('rank') or 0 for t in tracks)
+    if level == 'easy':
+        cut = ranks[int(len(ranks) * 0.55)]
+        found = [t for t in tracks if (t.get('rank') or 0) >= cut]
+    elif level == 'hard':
+        cut = ranks[int(len(ranks) * 0.45)]
+        found = [t for t in tracks if (t.get('rank') or 0) < cut]
+    else:
+        found = tracks
+    return found if len(found) >= 12 else tracks
+
+
+def make_question(level='medium'):
     tracks = load_pool()
     if len(tracks) < 8:
         raise RuntimeError("мало известных треков для викторины")
-    weights = [t['weight'] for t in tracks]
+    candidates = _level_candidates(tracks, level)
+    weights = [t['weight'] for t in candidates]
     for _ in range(8):
-        answer = random.choices(tracks, weights=weights)[0]
+        answer = random.choices(candidates, weights=weights)[0]
         others = [t for t in tracks if t['artist'] != answer['artist'] and _norm(t['title']) != _norm(answer['title'])]
         same = [t for t in others if _script(t) == _script(answer)]       # у кириллической песни и варианты кириллические
+        if level == 'hard':                                                # на сложном варианты из той же «среды»: русские к русским и т. д.
+            close = [t for t in same if t.get('group') == answer.get('group')]
+            if len({t['artist'] for t in close}) >= 6:
+                same = close
         picked = _weighted_sample(same if len({t['artist'] for t in same}) >= 6 else others, 3)
         if len(picked) < 3:
             continue
@@ -305,21 +333,41 @@ def _label(track):
 # =====================================================================
 #  РАУНД
 # =====================================================================
+def get_level(chat_id):
+    """Сложность чата: easy / medium / hard, а для групп ещё 'vote' (голосование перед игрой)."""
+    value = get_kv(f"quiz_level_{chat_id}", 'medium')
+    if value in LEVELS or (value == 'vote' and chat_id < 0):
+        return value
+    return 'medium'
+
+
+def series_len(chat_id, level):
+    return (PRIVATE_SERIES if chat_id > 0 else GROUP_SERIES)[level]
+
+
+def level_name(lang, level):
+    return tl(lang, f'qz_lvl_{level}')
+
+
 def _display_name(user, lang):
     return (user.first_name or user.username or tl(lang, 'qz_player'))[:30]
 
 
-def start_round(chat_id, lang, series=None):
-    """Отправляет вопрос. Возвращает 'ok' или 'active', если в чате уже идёт раунд."""
+def start_round(chat_id, lang, series=None, level='medium', reserved=False):
+    """Отправляет вопрос. Возвращает 'ok' или 'active', если в чате уже идёт игра.
+    reserved=True: чат уже занят нами (идёт игра из серии или закончилось голосование), повторно не проверяем."""
     with quiz_lock:
-        if chat_id in quiz_active:
+        if chat_id in quiz_active and not reserved:
             return 'active'
         quiz_active[chat_id] = 0
     try:
-        question = make_question()
+        level = series['level'] if series else level
+        sec = LEVEL_SEC[level]
+        question = make_question(level)
         round_id = next(_round_ids)
-        text = (tl(lang, 'qz_question_series', n=series['done'] + 1, total=series['total'], sec=QUIZ_ROUND_SEC)
-                if series else tl(lang, 'qz_question', sec=QUIZ_ROUND_SEC))
+        text = (tl(lang, 'qz_question_series', n=series['done'] + 1, total=series['total'], sec=sec)
+                if series else tl(lang, 'qz_question', sec=sec))
+        text = f"{level_name(lang, level)}\n{text}"
         markup = types.InlineKeyboardMarkup()
         for i, track in enumerate(question['options']):
             markup.add(types.InlineKeyboardButton(short(_label(track), 45), callback_data=f"qz_{round_id}_{i}"))
@@ -338,11 +386,11 @@ def start_round(chat_id, lang, series=None):
         raise
     state = {'chat_id': chat_id, 'lang': lang, 'options': question['options'], 'answer_idx': question['answer_idx'],
              'answer': question['answer'], 'message_id': sent.message_id, 'answered': set(), 'done': False,
-             'lock': threading.Lock(), 'series': series, 'private': chat_id > 0, 'ts': time.time()}
+             'lock': threading.Lock(), 'series': series, 'private': chat_id > 0, 'ts': time.time(), 'level': level}
     quiz_rounds[round_id] = state
     with quiz_lock:
         quiz_active[chat_id] = round_id
-    timer = threading.Timer(QUIZ_ROUND_SEC, finish_round, args=(round_id, 'timeout'))
+    timer = threading.Timer(sec, finish_round, args=(round_id, 'timeout'))
     timer.daemon = True
     state['timer'] = timer
     timer.start()
@@ -361,22 +409,32 @@ def finish_round(round_id, reason, winner=None):
         state['done'] = True
     state['timer'].cancel()
     chat_id, lang, series = state['chat_id'], state['lang'], state['series']
+    keep = bool(series) and series['done'] + 1 < series['total']        # серия продолжается: чат остаётся занятым
     with quiz_lock:
         if quiz_active.get(chat_id) == round_id:
-            quiz_active.pop(chat_id, None)
+            if keep:
+                quiz_active[chat_id] = 0
+            else:
+                quiz_active.pop(chat_id, None)
     label = h(_label(state['answer']))
     if reason == 'correct':
-        points = 1 if state['private'] else 3
+        points = LEVEL_POINTS[state['level']][0 if state['private'] else 1]
         name = _display_name(winner, lang)
         add_quiz_points(chat_id, winner.id, name, points)
         text = (tl(lang, 'qz_right_private', answer=label) if state['private']
                 else tl(lang, 'qz_win', name=h(name), pts=points, answer=label))
         if series:
             series['score'] += 1
+            series['idle'] = 0
+            if not state['private']:
+                entry = series['scores'].setdefault(winner.id, [name, 0])
+                entry[1] += 1
     elif reason == 'wrong':
         text = tl(lang, 'qz_wrong_private', answer=label)
     else:
         text = tl(lang, 'qz_timeout', answer=label)
+        if series and not state['answered']:
+            series['idle'] += 1                                          # никто не ответил: после двух таких вопросов игра останавливается
     markup = types.InlineKeyboardMarkup()
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_download'), callback_data=f"qzdl_{round_id}"))
     try:
@@ -399,21 +457,106 @@ def finish_round(round_id, reason, winner=None):
         timer.start()
 
 
+def _release(chat_id):
+    with quiz_lock:
+        if quiz_active.get(chat_id) == 0:
+            quiz_active.pop(chat_id, None)
+
+
 def _series_step(chat_id, lang, series):
-    """Следующий вопрос игры в личном чате или итог."""
-    if series['done'] < series['total']:
+    """Следующий вопрос игры или итог."""
+    if series['done'] < series['total'] and series['idle'] < 2:
         try:
-            start_round(chat_id, lang, series)
+            start_round(chat_id, lang, series, reserved=True)
             return
         except Exception as e:
             print(f"[ВИКТОРИНА СЕРИЯ] {e}")
             report_error("Викторина: следующий вопрос", e)
             bot.send_message(chat_id, tl(lang, 'qz_fail'))
+    _release(chat_id)
     markup = types.InlineKeyboardMarkup()
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_play'), callback_data="qs_play"),
                types.InlineKeyboardButton(tl(lang, 'qz_btn_top'), callback_data="qs_top"))
-    bot.send_message(chat_id, tl(lang, 'qz_final', score=series['score'], total=series['total']),
-                     parse_mode='HTML', reply_markup=markup)
+    if chat_id > 0:
+        text = tl(lang, 'qz_final', score=series['score'], total=series['total'])
+    elif series['scores']:
+        medals = ["🥇", "🥈", "🥉"]
+        ranked = sorted(series['scores'].values(), key=lambda item: -item[1])[:5]
+        rows = "\n".join(f"{medals[i] if i < 3 else str(i + 1) + '.'} {h(name)} — {count}" for i, (name, count) in enumerate(ranked))
+        text = tl(lang, 'qz_series_group_final', level=level_name(lang, series['level']), total=series['total'], rows=rows)
+    else:
+        text = tl(lang, 'qz_series_idle')
+    bot.send_message(chat_id, text, parse_mode='HTML', reply_markup=markup)
+
+
+def begin_game(chat_id, lang, level, auto=False, reserved=False):
+    """Автовикторина — один вопрос, обычная игра — серия вопросов (число зависит от уровня и типа чата)."""
+    series = None if auto else {'total': series_len(chat_id, level), 'done': 0, 'score': 0, 'level': level,
+                                'scores': {}, 'idle': 0}
+    return start_round(chat_id, lang, series, level, reserved)
+
+
+def start_game(chat_id, lang, auto=False):
+    """Запуск по уровню чата. В группе с режимом «голосование» сначала голосуют. Возвращает 'ok' или 'active'."""
+    setting = get_level(chat_id)
+    if setting == 'vote':
+        return start_vote(chat_id, lang, auto)
+    return begin_game(chat_id, lang, setting, auto)
+
+
+# ---------- голосование за сложность (группы) ----------
+def vote_markup(lang, votes):
+    counts = {level: sum(1 for v in votes.values() if v == level) for level in LEVELS}
+    markup = types.InlineKeyboardMarkup()
+    markup.row(*[types.InlineKeyboardButton(level_name(lang, level) + (f" ({counts[level]})" if counts[level] else ""),
+                                            callback_data=f"qv_{level}") for level in LEVELS])
+    return markup
+
+
+def start_vote(chat_id, lang, auto=False):
+    with quiz_lock:
+        if chat_id in quiz_active:
+            return 'active'
+        quiz_active[chat_id] = 0                                         # на время голосования чат занят
+    try:
+        text = tl(lang, 'qz_vote_title', sec=VOTE_SEC, e=GROUP_SERIES['easy'], m=GROUP_SERIES['medium'], h=GROUP_SERIES['hard'])
+        sent = bot.send_message(chat_id, text, parse_mode='HTML', reply_markup=vote_markup(lang, {}))
+    except Exception:
+        _release(chat_id)
+        raise
+    quiz_votes[chat_id] = {'votes': {}, 'message_id': sent.message_id, 'lang': lang, 'auto': auto}
+    timer = threading.Timer(VOTE_SEC, finish_vote, args=(chat_id,))
+    timer.daemon = True
+    timer.start()
+    return 'ok'
+
+
+def finish_vote(chat_id):
+    vote = quiz_votes.pop(chat_id, None)
+    if not vote:
+        return
+    lang, votes = vote['lang'], vote['votes']
+    counts = {level: sum(1 for v in votes.values() if v == level) for level in LEVELS}
+    top = max(counts.values())
+    if top == 0:
+        winner, text = 'medium', tl(lang, 'qz_vote_none', level=level_name(lang, 'medium'))
+    else:
+        winner = next(level for level in ('medium', 'easy', 'hard') if counts[level] == top)    # при ничьей предпочитаем средний
+        text = tl(lang, 'qz_vote_result', level=level_name(lang, winner), e=counts['easy'], m=counts['medium'], h=counts['hard'])
+    try:
+        bot.edit_message_text(text, chat_id, vote['message_id'], parse_mode='HTML')
+    except Exception as e:
+        print(f"[ГОЛОСОВАНИЕ] {e}")
+    try:
+        begin_game(chat_id, lang, winner, vote['auto'], reserved=True)
+    except Exception as e:
+        print(f"[ГОЛОСОВАНИЕ СТАРТ] {e}")
+        _release(chat_id)
+        report_error("Викторина: запуск после голосования", e)
+        try:
+            bot.send_message(chat_id, tl(lang, 'qz_fail'))
+        except Exception:
+            pass
 
 
 def play_now(chat_id, user, lang):
@@ -426,7 +569,7 @@ def play_now(chat_id, user, lang):
         if wait > 0:
             return tl(lang, 'qz_cooldown', sec=int(wait) + 1)
     try:
-        result = start_round(chat_id, lang, {'total': QUIZ_SERIES, 'done': 0, 'score': 0} if private else None)
+        result = start_game(chat_id, lang)
     except Exception as e:
         print(f"[ВИКТОРИНА] {e}")
         report_error("Викторина: запуск", e)
@@ -440,18 +583,29 @@ def play_now(chat_id, user, lang):
 # =====================================================================
 #  НАСТРОЙКИ, РЕЙТИНГ
 # =====================================================================
-def panel_text(lang, settings):
+def panel_text(lang, settings, chat_id=None):
     if settings['quiz_enabled']:
         status = tl(lang, 'qz_status_on', freq=tl(lang, 'qz_freq_text', n=settings['quiz_every']))
     else:
         status = tl(lang, 'qz_status_off')
+    if chat_id is not None:
+        level = get_level(chat_id)
+        status += "\n" + (tl(lang, 'qz_level_vote') if level == 'vote'
+                          else tl(lang, 'qz_level_line', level=level_name(lang, level), n=series_len(chat_id, level)))
     return tl(lang, 'qz_panel', status=status)
 
 
-def panel_markup(lang, settings):
+def panel_markup(lang, settings, chat_id=None):
     markup = types.InlineKeyboardMarkup()
     markup.row(types.InlineKeyboardButton(tl(lang, 'qz_btn_play'), callback_data="qs_play"),
                types.InlineKeyboardButton(tl(lang, 'qz_btn_duel'), callback_data="du_new"))
+    if chat_id is not None:
+        current = get_level(chat_id)
+        markup.row(*[types.InlineKeyboardButton(("• " if current == level else "") + level_name(lang, level),
+                                                callback_data=f"qs_lvl_{level}") for level in LEVELS])
+        if chat_id < 0:
+            markup.add(types.InlineKeyboardButton(("• " if current == 'vote' else "") + tl(lang, 'qz_lvl_vote_btn'),
+                                                  callback_data="qs_lvl_vote"))
     markup.add(types.InlineKeyboardButton(tl(lang, 'qz_btn_auto_on' if settings['quiz_enabled'] else 'qz_btn_auto_off'),
                                           callback_data="qs_toggle"))
     buttons = [types.InlineKeyboardButton(("• " if hours == settings['quiz_every'] else "") + tl(lang, 'qz_hours', n=hours),
@@ -465,7 +619,7 @@ def panel_markup(lang, settings):
 def show_panel(chat_id, user, edit_id=None):
     lang = get_lang(user.id)
     settings = get_chat_settings(chat_id)
-    text, markup = panel_text(lang, settings), panel_markup(lang, settings)
+    text, markup = panel_text(lang, settings, chat_id), panel_markup(lang, settings, chat_id)
     if edit_id:
         safe_edit(text, chat_id, edit_id, markup)
     else:
@@ -524,7 +678,7 @@ def _alltime_text(chat_id, user_id, lang):
 # =====================================================================
 def handle_quiz_callback(call, data):
     """Кнопки викторины. Всегда сами отвечают на нажатие (чтобы показать всплывающую подсказку). True, если это наша кнопка."""
-    if not data.startswith(("qz_", "qzdl_", "qs_")) or call.message is None:
+    if not data.startswith(("qz_", "qzdl_", "qs_", "qv_")) or call.message is None:
         return False
     user = call.from_user
     lang = get_lang(user.id)
@@ -542,6 +696,20 @@ def handle_quiz_callback(call, data):
         if state:
             threading.Thread(target=search_music, args=(call.message, f"{state['answer']['artist']} {state['answer']['title']}"),
                              kwargs={'search_type': "Викторина", 'user': user}, daemon=True).start()
+        return True
+
+    if data.startswith("qv_"):
+        vote = quiz_votes.get(chat_id)
+        level = data[3:]
+        if not vote or level not in LEVELS:
+            popup(tl(lang, 'qz_vote_over'))
+            return True
+        vote['votes'][user.id] = level
+        popup(tl(lang, 'qz_vote_popup', level=level_name(lang, level)))
+        try:
+            bot.edit_message_reply_markup(chat_id, message_id, reply_markup=vote_markup(vote['lang'], vote['votes']))
+        except Exception:
+            pass
         return True
 
     if data.startswith("qz_"):
@@ -588,6 +756,10 @@ def handle_quiz_callback(call, data):
         enabled = 0 if settings['quiz_enabled'] else 1
         set_chat_settings(chat_id, quiz_enabled=enabled, quiz_next=time.time() + settings['quiz_every'] * 3600,
                           lang=lang, fails=0)
+    elif data.startswith("qs_lvl_"):
+        value = data[7:]
+        if value in LEVELS or (value == 'vote' and group):
+            set_kv(f"quiz_level_{chat_id}", value)
     elif data.startswith("qs_freq_"):
         hours = int(data.split("_")[2])
         if hours in QUIZ_FREQUENCIES:
@@ -681,7 +853,7 @@ def quiz_tick():
     for chat_id, every, lang, fails in due:
         set_chat_settings(chat_id, quiz_next=now + every * 3600 + random.randint(0, 300))
         try:
-            start_round(chat_id, lang or 'ru')
+            start_game(chat_id, lang or 'ru', auto=True)
             if fails:
                 set_chat_settings(chat_id, fails=0)
         except RuntimeError as e:
