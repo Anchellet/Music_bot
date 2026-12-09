@@ -27,9 +27,9 @@ def cancel_download(user_id):
         event.set()
         return True
 
-def _cancel_markup():
+def _cancel_markup(lang=DEFAULT_LANG):
     markup = types.InlineKeyboardMarkup()
-    markup.add(types.InlineKeyboardButton("Cancel", callback_data="dl_cancel"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'btn_cancel_dl'), callback_data="dl_cancel"))
     return markup
 
 
@@ -39,9 +39,9 @@ def make_progress_hook(chat_id, message_id, header, inline_id=None, lang=DEFAULT
 
     def push(text):
         if inline_id:
-            safe_edit_inline(text, inline_id, inline_loading_markup())
+            safe_edit_inline(text, inline_id, inline_loading_markup(lang))
         else:
-            safe_edit(text, chat_id, message_id, _cancel_markup())
+            safe_edit(text, chat_id, message_id, _cancel_markup(lang))
 
     def hook(d):
         if cancel_event is not None and cancel_event.is_set():
@@ -86,7 +86,7 @@ def run_download(chat_id, user, status_id, entry):
         duration = entry.get('duration') or 180
         eta_seconds = max(8, int(duration * 0.12 + 8 + queued_ahead * 25))
         safe_edit(tl(lang, 'queued', header=h(entry.get('title', ''))) +
-                  f"\nApprox. wait: {eta_seconds} sec", chat_id, status_id, _cancel_markup())
+                  "\n" + tl(lang, 'dl_eta', sec=eta_seconds), chat_id, status_id, _cancel_markup(lang))
         if entry.get('duration') and entry['duration'] > MAX_DURATION_SEC:
             safe_edit(tl(lang, 'too_long', mins=MAX_DURATION_SEC // 60), chat_id, status_id)
             return
@@ -143,7 +143,7 @@ def run_download(chat_id, user, status_id, entry):
         finish_download(chat_id, user, status_id, sent, title, performer, entry, cached_hit=False)
 
     except DownloadCancelled:
-        safe_edit("Download cancelled.", chat_id, status_id)
+        safe_edit(tl(lang, 'dl_cancelled'), chat_id, status_id)
     except UserError as e:
         safe_edit(str(e), chat_id, status_id)
     except SourceUnavailableError as e:
@@ -192,10 +192,10 @@ def remember_inline_entry(entry):
         inline_entries.popitem(last=False)
 
 
-def inline_loading_markup():
+def inline_loading_markup(lang=DEFAULT_LANG):
     # Кнопка нужна, чтобы Telegram прислал боту inline_message_id и бот смог заменить сообщение треком
     markup = types.InlineKeyboardMarkup()
-    markup.add(types.InlineKeyboardButton("⏳ Загрузка…", callback_data="inline_wait"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'inline_loading_btn'), callback_data="inline_wait"))
     return markup
 
 
@@ -230,8 +230,8 @@ def run_inline_download(user, inline_id, entry):
     storage_msg = None
     title, performer = clean_metadata(entry['title'], entry['uploader'])
     header = f"🎵 <b>{h(performer)} — {h(title)}</b>"
-    markup = inline_loading_markup()
     lang = get_lang(user.id)
+    markup = inline_loading_markup(lang)
     try:
         if entry.get('duration') and entry['duration'] > MAX_DURATION_SEC:
             safe_edit_inline(tl(lang, 'too_long', mins=MAX_DURATION_SEC // 60), inline_id)

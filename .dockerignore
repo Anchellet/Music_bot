@@ -1,0 +1,14 @@
+.git
+.github
+.env
+*.db
+*.db-wal
+*.db-shm
+bot_logs.txt
+bot_logs.txt.old
+downloads/
+backups/
+output/
+__pycache__/
+*.pyc
+remaining_edits.md

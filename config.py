@@ -44,7 +44,9 @@ def _bool_env(name, default):
     raise ValueError(f"{name} must be one of: true/false, 1/0, yes/no, on/off")
 
 
-BOT_TOKEN = os.environ["BOT_TOKEN"]
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+if not BOT_TOKEN:
+    raise SystemExit("Не задана переменная окружения BOT_TOKEN (токен бота от @BotFather)")
 
 
 AUDD_API_TOKEN = os.environ.get("AUDD_API_TOKEN")          # нужен только для Shazam
@@ -64,7 +66,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 
 DB_FILE = os.path.join(DATA_DIR, "music_bot.db")
 
-DB_WAL = DB_FILE + "-wal"        # файл журнала SQLite (режим WAL)
+DB_WAL = _bool_env("DB_WAL", True)        # режим WAL у SQLite; если на хостинге с ним проблемы, задай DB_WAL=false
 
 LOG_FILE = os.path.join(DATA_DIR, "bot_logs.txt")
 

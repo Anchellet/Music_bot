@@ -29,7 +29,7 @@ def _lock_for_search(key):
             for old_key in list(_search_locks)[:128]:
                 if old_key != key and not _search_locks[old_key].locked():
                     _search_locks.pop(old_key, None)
-        return lock                 # YouTube временно не отдаёт треки -> идём в SoundCloud
+        return lock
 
 
 def ydl_base():
@@ -40,6 +40,7 @@ def ydl_base():
 
 
 def yt_is_blocked():
+    """YouTube временно не отдаёт треки -> идём в SoundCloud."""
     return time.time() < yt_blocked_until
 
 
@@ -168,9 +169,10 @@ def search_tracks(query):
             except Exception:
                 pass
         # Briefly cache empty results too, preventing repeated bursts for unavailable queries.
-        search_ttl_cache[key] = (time.time(), entries)
+        # But a total failure of all sources is a temporary fault: raise it without caching.
         if not entries and len(errors) == len(order):
             raise RuntimeError("All search sources failed: " + " | ".join(errors)[:300])
+        search_ttl_cache[key] = (time.time(), entries)
         return list(entries)
 
 

@@ -24,8 +24,8 @@ ACHIEVEMENTS = [
 
 
 METRIC_TEXT = {'tracks': 'd_tracks', 'streak': 'd_streak', 'artists': 'd_artists', 'playlists': 'd_playlists',
-               'pltracks': 'd_pltracks', 'shazam': 'd_shazam', 'lyrics': 'd_lyrics', 'edits': 'd_edits', 'night': 'd_night', 'quiz_correct': 'd_quiz',
-               'duel_wins': 'd_duel', 'quiz_champ': 'd_champ'}
+               'pltracks': 'd_pltracks', 'shazam': 'd_shazam', 'lyrics': 'd_lyrics', 'edits': 'd_edits',
+               'night': 'd_night', 'quiz_correct': 'd_quiz', 'duel_wins': 'd_duel', 'quiz_champ': 'd_champ'}
 
 
 def bump(user_id, key, chat_id=None):
