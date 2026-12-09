@@ -68,6 +68,7 @@ def profile_view(user_id):
                types.InlineKeyboardButton(tl(lang, 'p_lang'), callback_data="lang_menu"))
     markup.add(types.InlineKeyboardButton(tl(lang, 'p_recap'), callback_data="rc_show_w"),
                types.InlineKeyboardButton(tl(lang, 'qz_btn_duel'), callback_data="du_new"))
+    markup.add(types.InlineKeyboardButton(tl(lang, 'p_stats_card'), callback_data="profile_card"))
     return text, markup
 
 

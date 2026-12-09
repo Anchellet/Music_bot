@@ -45,8 +45,8 @@ def generate_search_message(user_id):
     if not entries:
         text += "No results match this filter. Try All.\n\n"
     markup.row(*buttons)
-    modes = [('All', 'all'), ('Up to 5m', 'short'), ('Original', 'original'),
-             ('YouTube', 'yt'), ('SoundCloud', 'sc'), ('Deezer', 'deezer'), ('Bandcamp', 'bandcamp')]
+    # Keep useful result refinements, but let the search choose providers automatically.
+    modes = [('All', 'all'), ('Up to 5m', 'short'), ('Original', 'original')]
     markup.row(*[types.InlineKeyboardButton(("[x] " if search.get('filter', 'all') == mode else "") + label,
                                              callback_data=f"sf_{mode}_{user_id}") for label, mode in modes])
     markup.add(types.InlineKeyboardButton(tl(lang, 'close'), callback_data="back_to_menu"))

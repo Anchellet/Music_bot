@@ -28,6 +28,7 @@ from duels import handle_duel_callback
 from recap import handle_recap_callback
 from similar import send_similar
 from stats import handle_stats_callback, send_stats
+from profile_card import render_profile_card
 from tracks import get_track, register_track
 
 
@@ -386,7 +387,11 @@ def callback_inline(call):
             return
 
         # --- профиль ---
-        if data == "profile_back":
+        if data == "profile_card":
+            card = render_profile_card(user_id)
+            bot.send_photo(chat_id, card, reply_to_message_id=message_id)
+            bot.answer_callback_query(call.id)
+        elif data == "profile_back":
             text, markup = profile_view(user_id)
             safe_edit(text, chat_id, message_id, markup)
         elif data == "history":

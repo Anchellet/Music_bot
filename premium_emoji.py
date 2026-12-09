@@ -24,7 +24,7 @@ from config import ADMIN_ID, PREMIUM_EMOJI, PREMIUM_EMOJI_BUTTONS, bot
 from database import db, get_kv, set_kv
 from helpers import h
 
-from emoji_utils import DEFAULT_BMP, KEYCAP, VS16, ZWJ, canon_key, emoji_key, key_pattern
+from emoji_utils import CLUSTER_RE, DEFAULT_BMP, KEYCAP, VS16, ZWJ, canon_key, emoji_key, key_pattern
 
 
 # Runtime cache and original Telegram methods wrapped by premium emoji support.
