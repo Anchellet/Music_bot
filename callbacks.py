@@ -28,7 +28,7 @@ from duels import handle_duel_callback
 from recap import handle_recap_callback
 from similar import send_similar
 from stats import handle_stats_callback, send_stats
-from profile_card import render_profile_card
+from profile_card import profile_theme_view, render_profile_card, set_card_theme
 from tracks import get_track, register_track
 
 
@@ -387,7 +387,20 @@ def callback_inline(call):
             return
 
         # --- профиль ---
-        if data == "profile_card":
+        if data == "profile_card_theme":
+            text, markup = profile_theme_view(user_id)
+            safe_edit(text, chat_id, message_id, markup)
+            bot.answer_callback_query(call.id)
+        elif data.startswith("profile_theme_"):
+            theme = data.rsplit("_", 1)[-1]
+            if not set_card_theme(user_id, theme):
+                bot.answer_callback_query(call.id, "Unknown card style")
+                return
+            text, markup = profile_theme_view(user_id)
+            safe_edit(text, chat_id, message_id, markup)
+            bot.answer_callback_query(call.id)
+            bot.send_photo(chat_id, render_profile_card(user_id), reply_to_message_id=message_id)
+        elif data == "profile_card":
             card = render_profile_card(user_id)
             bot.send_photo(chat_id, card, reply_to_message_id=message_id)
             bot.answer_callback_query(call.id)

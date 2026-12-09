@@ -12,7 +12,7 @@ from config import ADMIN_ID, BOT_USERNAME, CAPTION, INLINE_CAPTION, MAX_DURATION
 from database import get_cached_track, get_lang, save_cached_track, save_inline_cache, save_to_history
 from errors import report_error, user_ctx
 from helpers import clean_metadata, fetch_bytes, h, make_temp_dir, make_thumb, progress_bar, safe_edit, trim_memory, write_log
-from sources import download_audio, entry_from_link
+from sources import SourceUnavailableError, download_audio, entry_from_link
 from texts import DEFAULT_LANG, tl
 from tracks import register_track, send_audio_safe
 
@@ -146,6 +146,9 @@ def run_download(chat_id, user, status_id, entry):
         safe_edit("Download cancelled.", chat_id, status_id)
     except UserError as e:
         safe_edit(str(e), chat_id, status_id)
+    except SourceUnavailableError as e:
+        print(f"[SOURCE UNAVAILABLE] {e}")
+        safe_edit(tl(lang, 'dl_failed'), chat_id, status_id)
     except Exception as e:
         print(f"[ОШИБКА СКАЧИВАНИЯ] {e}")
         report_error("Скачивание трека", e, user_ctx(user, f"🎵 {entry.get('title', '')}\n🔗 {entry.get('url', '')}"))
@@ -282,6 +285,9 @@ def run_inline_download(user, inline_id, entry):
         inline_send_audio(inline_id, file_id, title, performer)
         inline_finish(user, entry, file_id, title, performer, cached_hit=False)
 
+    except SourceUnavailableError as e:
+        print(f"[INLINE SOURCE UNAVAILABLE] {e}")
+        safe_edit_inline(tl(lang, 'dl_failed') + f"\n\n👉 {BOT_USERNAME}", inline_id)
     except Exception as e:
         print(f"[ОШИБКА ИНЛАЙН-ЗАГРУЗКИ] {e}")
         report_error("Инлайн-загрузка трека", e, user_ctx(user, f"🎵 {entry.get('title', '')}"))

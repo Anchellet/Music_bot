@@ -11,7 +11,6 @@ import requests
 import yt_dlp
 
 from config import DownloadCancelled, MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
-from errors import report_error
 from texts import DEFAULT_LANG, tl
 
 
@@ -45,16 +44,17 @@ def yt_is_blocked():
 
 
 def mark_yt_blocked(error):
-    """YouTube просит войти / ограничил IP хостинга: 10 минут работаем через SoundCloud."""
+    """Pause YouTube requests after an explicit anti-bot or rate-limit response."""
     global yt_blocked_until
-    text = str(error)
-    if "Sign in" in text or "confirm you" in text or "HTTP Error 429" in text:
+    text = str(error).casefold()
+    blocked_signals = (
+        "sign in", "confirm you", "confirm you're not a bot", "http error 429", "too many requests",
+    )
+    if any(signal in text for signal in blocked_signals):
         was_blocked = yt_is_blocked()
         yt_blocked_until = time.time() + 600
         if not was_blocked:
-            report_error("YouTube", RuntimeError("YouTube просит войти или ограничил IP хостинга. "
-                                                 "10 минут работаю через SoundCloud. Если повторяется, обнови cookies.txt"))
-
+            print("[YOUTUBE] rate limited or sign-in required; pausing YouTube requests for 10 minutes")
 
 YT_THUMB = "https://i.ytimg.com/vi/{}/hqdefault.jpg"
 
@@ -174,66 +174,135 @@ def search_tracks(query):
         return list(entries)
 
 
+class SourceUnavailableError(RuntimeError):
+    """No provider could supply a complete audio file for this track."""
+
+
 def download_audio(entry, work_dir, performer, title, hook, cancel_event=None):
-    """Пробует источники по очереди: прямая ссылка, затем поиск того же трека в SoundCloud."""
+    """Try the selected link, then matching SoundCloud and available YouTube candidates."""
     outtmpl = os.path.join(work_dir, 'audio.%(ext)s')
     mp3_path = os.path.join(work_dir, 'audio.mp3')
     expected = entry.get('duration')
     base_opts = {
         **ydl_base(),
-        'format': 'bestaudio[abr<=160]/bestaudio/best',   # лёгкий аудиопоток: меньше качать
+        'format': 'bestaudio[abr<=160]/bestaudio/best',
         'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '128'}],
         'outtmpl': outtmpl,
         'noprogress': True,
         'progress_hooks': [hook],
         'concurrent_fragment_downloads': 4,
         'http_chunk_size': 10 * 1024 * 1024,
-        'retries': 3,
-        'fragment_retries': 3,
+        'retries': 2,
+        'fragment_retries': 2,
         'max_filesize': 80 * 1024 * 1024,
         'match_filter': yt_dlp.utils.match_filter_func(f"duration <=? {MAX_DURATION_SEC}"),
     }
 
-    targets = []
-    if entry['source'] == 'yt':
-        if not yt_is_blocked():
-            targets.append(('yt', entry['url']))
-    elif entry['source'] == 'sc':
-        targets.append(('sc', entry['url']))
-    elif entry['source'] == 'bandcamp':
-        targets.append(('yt', entry['url']))
-    targets.append(('sc', f"scsearch1:{performer} {title}"))
-    if entry['source'] != 'yt' and not yt_is_blocked():
-        targets.append(('yt', f"ytsearch1:{performer} {title} audio"))   # если SoundCloud не отдал, ищем на YouTube
+    def try_target(source, target):
+        # Do not let a failed or partial previous attempt become the next result.
+        for name in os.listdir(work_dir):
+            if name.startswith('audio'):
+                audio_path = os.path.join(work_dir, name)
+                if os.path.isfile(audio_path):
+                    try:
+                        os.remove(audio_path)
+                    except OSError:
+                        pass
+        if cancel_event is not None and cancel_event.is_set():
+            raise DownloadCancelled()
+        opts = dict(base_opts)
+        if source != 'yt':
+            opts.pop('cookiefile', None)
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(target, download=True)
+        if info and info.get('entries'):
+            info = next((item for item in info['entries'] if item), None)
+        if not info or not os.path.exists(mp3_path):
+            raise RuntimeError('provider returned no audio file')
+        duration = info.get('duration')
+        if expected and duration and duration < expected * 0.5:
+            raise RuntimeError('provider returned only a short preview')
+        return info, mp3_path
 
     last_error = None
-    for source, target in targets:
+    direct_targets = []
+    if entry['source'] == 'yt' and not yt_is_blocked():
+        direct_targets.append(('yt', entry['url']))
+    elif entry['source'] in ('sc', 'bandcamp'):
+        direct_targets.append((entry['source'], entry['url']))
+
+    for source, target in direct_targets:
         try:
-            if cancel_event is not None and cancel_event.is_set():
-                raise DownloadCancelled()
-            opts = dict(base_opts)
-            if source == 'sc':
-                opts.pop('cookiefile', None)
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(target, download=True)
-            if info and info.get('entries'):
-                info = next((item for item in info['entries'] if item), None)
-            if not info or not os.path.exists(mp3_path):
-                raise RuntimeError("источник ничего не отдал")
-            duration = info.get('duration')
-            if expected and duration and duration < expected * 0.5:
-                os.remove(mp3_path)
-                raise RuntimeError("получен только фрагмент трека")
-            return info, mp3_path
+            return try_target(source, target)
         except DownloadCancelled:
             raise
-        except Exception as e:
-            last_error = e
-            print(f"[ИСТОЧНИК {source}] {e}")
+        except Exception as exc:
+            last_error = exc
+            print(f"[SOURCE {source}] direct download failed: {exc}")
             if source == 'yt':
-                mark_yt_blocked(e)
-    raise last_error or RuntimeError("не удалось скачать")
+                mark_yt_blocked(exc)
 
+    # Search several candidates instead of trusting a single possibly unrelated result.
+    try:
+        soundcloud_candidates = flat_search('sc', f"{performer} {title}")
+    except Exception as exc:
+        soundcloud_candidates = []
+        last_error = exc
+        print(f"[SOURCE sc] fallback search failed: {exc}")
+
+    query = f"{performer} {title}"
+    scored = []
+    for candidate in soundcloud_candidates:
+        if candidate.get('url') == entry.get('url'):
+            continue
+        duration = candidate.get('duration')
+        if expected and duration and duration < expected * 0.5:
+            continue
+        score = _similarity(query, candidate)
+        if score >= 0.30:
+            scored.append((score, candidate))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    for _, candidate in scored[:3]:
+        try:
+            return try_target('sc', candidate['url'])
+        except DownloadCancelled:
+            raise
+        except Exception as exc:
+            last_error = exc
+            print(f"[SOURCE sc] candidate failed: {exc}")
+
+    # YouTube may recover later, but do not query it during its cooldown.
+    if not yt_is_blocked():
+        try:
+            youtube_candidates = flat_search('yt', f"{performer} {title} audio")
+        except Exception as exc:
+            youtube_candidates = []
+            last_error = exc
+            mark_yt_blocked(exc)
+            print(f"[SOURCE yt] fallback search failed: {exc}")
+        for candidate in youtube_candidates[:2]:
+            duration = candidate.get('duration')
+            if expected and duration and duration < expected * 0.5:
+                continue
+            try:
+                return try_target('yt', candidate['url'])
+            except DownloadCancelled:
+                raise
+            except Exception as exc:
+                last_error = exc
+                print(f"[SOURCE yt] candidate failed: {exc}")
+                mark_yt_blocked(exc)
+                if yt_is_blocked():
+                    break
+
+    expected_failures = {'provider returned no audio file', 'provider returned only a short preview'}
+    if isinstance(last_error, (OSError, TypeError, KeyError, ValueError)):
+        raise last_error
+    if isinstance(last_error, RuntimeError) and str(last_error) not in expected_failures:
+        raise last_error
+
+    detail = str(last_error)[:180] if last_error else 'no matching full-length result'
+    raise SourceUnavailableError(f"No complete audio candidate found in available sources ({detail}).")
 
 LINK_RE = re.compile(r'https?://\S+')
 

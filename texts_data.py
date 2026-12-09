@@ -1,7 +1,8 @@
 """Translation catalogue data (ru/en/uk)."""
 
 _T = {
-    'p_stats_card': ('\U0001f4ca \u041a\u0430\u0440\u0442\u043e\u0447\u043a\u0430 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0438', '\U0001f4ca Stats card', '\U0001f4ca \u041a\u0430\u0440\u0442\u043a\u0430 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0438'),
+    'p_stats_card': ('\U0001f4ca \u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0443', '\U0001f4ca Refresh card', '\U0001f4ca \u041e\u043d\u043e\u0432\u0438\u0442\u0438 \u043a\u0430\u0440\u0442\u043a\u0443'),
+    'p_card_theme': ('\U0001f3a8 \u0422\u0435\u043c\u0430', '\U0001f3a8 Style', '\U0001f3a8 \u0422\u0435\u043c\u0430'),
     # --- главное меню ---
     'm_search': ("🎵 Найти музыку", "🎵 Find music", "🎵 Знайти музику"),
     'm_shazam': ("🎤 Узнать песню", "🎤 Identify a song", "🎤 Впізнати пісню"),

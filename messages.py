@@ -12,6 +12,7 @@ from bulk import handle_any_link
 from errors import report_error, user_ctx
 from helpers import get_waiting, h, safe_edit, short, too_fast, write_log
 from keyboards import get_main_menu, get_more_menu, profile_view
+from profile_card import render_profile_card
 from playlists import create_and_add, playlist_view, playlists_view
 from quiz import show_panel
 from search import search_music
@@ -67,6 +68,11 @@ def handle_text(message):
         return
     if action == 'm_profile':
         profile_text, markup = profile_view(user_id)
+        try:
+            bot.send_photo(message.chat.id, render_profile_card(user_id))
+        except Exception as e:
+            print(f"[PROFILE CARD] {e}")
+            report_error("Profile card", e, user_ctx(user))
         bot.send_message(message.chat.id, profile_text, parse_mode='HTML', reply_markup=markup)
         return
     if action == 'm_top':
