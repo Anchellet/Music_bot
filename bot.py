@@ -16,6 +16,7 @@ from premium_emoji import install_premium_emoji
 from duels import duel_scheduler
 from quiz import quiz_scheduler
 from recap import recap_scheduler
+from sources import check_youtube
 
 # Обработчики регистрируются при импорте модулей. Порядок важен:
 # сначала команды, затем общий обработчик текста, затем остальное.
@@ -53,6 +54,27 @@ def janitor():
         except Exception as e:
             print(f"[JANITOR] {e}")
         trim_memory(force=True)
+
+
+def youtube_startup_check():
+    """При каждом запуске проверяет, работает ли YouTube, и пишет итог в журнал и админу."""
+    try:
+        r = check_youtube()
+        mark = lambda ok: "✅" if ok else "❌"
+        if r['search'] and r['extract'] and not r['degraded']:
+            verdict = "✅ YouTube работает"
+        elif r['search'] or r['extract']:
+            verdict = "⚠️ YouTube работает частично"
+        else:
+            verdict = "❌ YouTube не работает: 10 минут ищу через SoundCloud и Deezer"
+        text = (f"{verdict}\n"
+                f"{mark(r['search'])} Поиск: {r['search_note']}\n"
+                f"{mark(r['extract'])} Получение видео: {r['extract_note']}\n"
+                f"yt-dlp {r['version']}, проверка заняла {r['seconds']} с")
+        print(f"[YOUTUBE] {text}", flush=True)
+        bot.send_message(ADMIN_ID, text)
+    except Exception as e:
+        print(f"[ПРОВЕРКА YOUTUBE] {e}")
 
 
 def setup_bot_profile():
@@ -93,4 +115,5 @@ if __name__ == '__main__':
         bot.send_message(ADMIN_ID, f"✅ Бот v{VERSION} запущен.\nЕсли появится ошибка, я пришлю её сюда. Проверка: /errtest")
     except Exception as e:
         print(f"[СТАРТ] не удалось написать админу: {e}")
+    threading.Thread(target=youtube_startup_check, daemon=True).start()     # в фоне, чтобы не задерживать запуск
     bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)

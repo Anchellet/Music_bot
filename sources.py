@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 import requests
 import yt_dlp
+from concurrent.futures import ThreadPoolExecutor
 
 from config import DownloadCancelled, MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
 from texts import DEFAULT_LANG, tl
@@ -57,13 +58,79 @@ def mark_yt_blocked(error):
         if not was_blocked:
             print("[YOUTUBE] rate limited or sign-in required; pausing YouTube requests for 10 minutes")
 
+def check_youtube():
+    """Живая проверка YouTube: поиск и получение данных видео. Возвращает словарь с итогами.
+    Если не работает ни то ни другое, YouTube на 10 минут исключается, и поиск идёт через SoundCloud и Deezer."""
+    global yt_blocked_until
+    started = time.time()
+    result = {'version': getattr(getattr(yt_dlp, 'version', None), '__version__', '?'), 'search': False, 'degraded': False,
+             'extract': False, 'search_note': '', 'extract_note': ''}
+    try:
+        opts = {**ydl_base(), 'extract_flat': True, 'socket_timeout': 15}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            found = ydl.extract_info("ytsearch3:rick astley never gonna give you up", download=False)
+        items = [item for item in (found or {}).get('entries') or [] if item]
+        titled = [item for item in items if item.get('title')]
+        result['search'] = bool(titled)
+        result['degraded'] = bool(items) and len(titled) < len(items)
+        result['search_note'] = f"{len(titled)} из {len(items)} с названием"
+    except Exception as e:
+        result['search_note'] = str(e)[:150]
+        mark_yt_blocked(e)
+    try:
+        with yt_dlp.YoutubeDL({**ydl_base(), 'socket_timeout': 20}) as ydl:
+            info = ydl.extract_info("https://www.youtube.com/watch?v=dQw4w9WgXcQ", download=False)
+        formats = (info or {}).get('formats') or []
+        result['extract'] = bool(formats)
+        result['extract_note'] = f"{len(formats)} форматов"
+    except Exception as e:
+        result['extract_note'] = str(e)[:150]
+        mark_yt_blocked(e)
+    if not result['search'] and not result['extract']:
+        yt_blocked_until = max(yt_blocked_until, time.time() + 600)
+    result['seconds'] = round(time.time() - started, 1)
+    return result
+
+
 YT_THUMB = "https://i.ytimg.com/vi/{}/hqdefault.jpg"
+
+
+def _fill_missing(entries):
+    """Иногда YouTube отдаёт плоскому поиску пустые название и автора: добираем их через oEmbed (он работает без yt-dlp)."""
+    gaps = [e for e in entries if e.get('source') == 'yt' and (e['title'] == 'Unknown' or e['uploader'] == 'Unknown')]
+    if not gaps:
+        return
+
+    def fill(entry):
+        title = author = None
+        try:
+            title, author = youtube_oembed(entry['url'])
+        except Exception as e:
+            print(f"[OEMBED] {e}")
+        if not title and entry['title'] == 'Unknown' and not yt_is_blocked():
+            try:                    # oEmbed не помог: берём данные самого видео
+                with yt_dlp.YoutubeDL({**ydl_base(), 'socket_timeout': 10}) as ydl:
+                    info = ydl.extract_info(entry['url'], download=False, process=False) or {}
+                title, author = info.get('title'), info.get('uploader') or info.get('channel')
+                entry['duration'] = entry['duration'] or info.get('duration')
+            except Exception as e:
+                print(f"[YT INFO] {e}")
+                mark_yt_blocked(e)
+        if title and entry['title'] == 'Unknown':
+            entry['title'] = title
+        if author and entry['uploader'] == 'Unknown':
+            entry['uploader'] = author
+
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        list(executor.map(fill, gaps))
 
 
 def normalize_entry(raw, source):
     video_id = raw.get('id')
     if not video_id:
         return None
+    if source == 'yt' and not re.fullmatch(r'[\w-]{11}', str(video_id)):
+        return None      # каналы и плейлисты из выдачи YouTube Music: это не треки
     if raw.get('is_live') or raw.get('live_status') in ('is_live', 'is_upcoming'):
         return None
     url = raw.get('url') or raw.get('webpage_url') or ''
@@ -103,6 +170,8 @@ def flat_search(source, query):
         entry = normalize_entry(raw, source) if raw else None
         if entry and (not entry['duration'] or entry['duration'] <= MAX_DURATION_SEC):
             entries.append(entry)
+    _fill_missing(entries)
+    entries = [e for e in entries if e['title'] != 'Unknown']      # без названия трек не покажешь: лучше перейти к следующему источнику
     return entries[:5]
 
 
@@ -142,21 +211,26 @@ def search_tracks(query):
         order = ('sc', 'deezer', 'yt') if yt_is_blocked() else ('yt', 'ytm', 'sc', 'deezer')
         entries = []
         errors = []
-        source_used = None
+        seen = set()
         for source in order:
+            if source == 'deezer' and entries:      # Deezer только если больше нигде ничего нет
+                break
             try:
-                entries = _deezer_search(query) if source == 'deezer' else flat_search(source, query)
-                source_used = source if entries else source_used
+                found = _deezer_search(query) if source == 'deezer' else flat_search(source, query)
+                for item in found:
+                    if item['key'] not in seen:
+                        seen.add(item['key'])
+                        if source == 'deezer':
+                            item['suggested'] = True
+                        entries.append(item)
             except Exception as e:
                 print(f"[SEARCH {source}] {e}")
                 errors.append(f"{source}: {e}")
                 if source in ('yt', 'ytm'):
                     mark_yt_blocked(e)
-            if entries:
+            if len(entries) >= 5:               # мало результатов: добираем из следующего источника
                 break
-        if source_used == 'deezer':
-            for item in entries:
-                item['suggested'] = True
+        entries = entries[:5]
         if len(search_ttl_cache) > 200:
             search_ttl_cache.clear()
         # If providers found nothing, offer likely typo corrections from the metadata catalog.

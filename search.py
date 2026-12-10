@@ -39,8 +39,14 @@ def generate_search_message(user_id):
     for i, entry in enumerate(entries):
         source = {'yt': 'YouTube', 'sc': 'SoundCloud', 'deezer': 'Deezer', 'bandcamp': 'Bandcamp'}.get(entry.get('source'), 'Music')
         prefix = tl(lang, 'sr_suggested') if entry.get('suggested') else ""
+        details = []                                    # неизвестные автора и длительность не показываем
+        if entry.get('uploader') and entry['uploader'] != 'Unknown':
+            details.append(f"<i>{h(short(entry['uploader'], 35))}</i>")
+        if entry.get('duration'):
+            details.append(format_duration(entry['duration']))
+        details.append(source)
         text += (f"{NUMBER_EMOJI[i]} <b>{prefix}{h(short(entry['title'], 60))}</b>\n"
-                 f"<i>{h(short(entry['uploader'], 35))}</i> | {format_duration(entry['duration'])} | {source}\n\n")
+                 f"{' | '.join(details)}\n\n")
         buttons.append(types.InlineKeyboardButton(tl(lang, 'b_dl_n', n=i + 1), callback_data=f"dl_{search['id']}_{i}_{user_id}"))
     if not entries:
         text += tl(lang, 'sr_no_match') + "\n\n"

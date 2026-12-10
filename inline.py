@@ -24,7 +24,8 @@ def build_inline_article(entry, lang=DEFAULT_LANG):
     title, performer = clean_metadata(entry['title'], entry['uploader'])
     content = types.InputTextMessageContent(
         message_text=tl(lang, 'in_loading', performer=h(performer), title=h(title)), parse_mode='HTML')
-    kwargs = dict(id=entry['key'], title=short(f"{performer} — {title}", 60),
+    heading = title if performer == 'Unknown' else f"{performer} — {title}"
+    kwargs = dict(id=entry['key'], title=short(heading, 60),
                   description=tl(lang, 'in_desc', dur=format_duration(entry['duration'])),
                   input_message_content=content, reply_markup=inline_loading_markup(lang))
     if entry.get('thumb'):
