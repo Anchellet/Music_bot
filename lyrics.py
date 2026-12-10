@@ -6,6 +6,7 @@ import requests
 
 from errors import report_error
 from helpers import _clean_for_lyrics, _norm
+from texts import DEFAULT_LANG, tl
 
 
 CYR_RE = re.compile(r'[а-яёіїєґ]', re.IGNORECASE)
@@ -106,16 +107,16 @@ def _lyrics_ovh(artist, title):
     return (r.json().get('lyrics') or '').strip() or None
 
 
-def _trim_lyrics(text, limit=3000):
+def _trim_lyrics(text, lang=DEFAULT_LANG, limit=3000):
     if len(text) <= limit:
         return text
     cut = text[:limit]
     if '\n' in cut:
         cut = cut[:cut.rfind('\n')]
-    return cut + "…\n\n(текст обрезан)"
+    return cut + "…\n\n" + tl(lang, 'lyr_trimmed')
 
 
-def get_lyrics(artist, title):
+def get_lyrics(artist, title, lang=DEFAULT_LANG):
     """Возвращает (текст, None) или (None, сообщение об ошибке)."""
     clean_artist, clean_title = _clean_for_lyrics(artist), _clean_for_lyrics(title)
     first_artist = re.split(r',|&|\sи\s|\sx\s|\sfeat\.?\s|\sft\.?\s', clean_artist, flags=re.IGNORECASE)[0].strip()
@@ -133,7 +134,7 @@ def get_lyrics(artist, title):
                 text = source(art, name)
                 answered = True
                 if text:
-                    return _trim_lyrics(text), None
+                    return _trim_lyrics(text, lang), None
             except Exception as e:
                 print(f"[ОШИБКА ТЕКСТА] {source.__name__}: {e}")
     if answered:

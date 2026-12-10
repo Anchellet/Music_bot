@@ -227,7 +227,7 @@ def handle_feature_callback(call, data):
 def send_lyrics(chat_id, reply_to_message, data, user_id=None):
     lang = get_lang(user_id) if user_id else DEFAULT_LANG
     bot.send_chat_action(chat_id, 'typing')
-    lyrics, error = get_lyrics(data['performer'], data['title'])
+    lyrics, error = get_lyrics(data['performer'], data['title'], lang)
     if lyrics:
         bot.send_message(chat_id, f"📜 <b>{h(data['performer'])} — {h(data['title'])}</b>\n\n{h(lyrics)}",
                          parse_mode='HTML', reply_to_message_id=reply_to_message.message_id)
@@ -330,7 +330,7 @@ def callback_inline(call):
             return
         if data == "dl_cancel":
             cancelled = cancel_download(user_id)
-            bot.answer_callback_query(call.id, "Cancelling..." if cancelled else "No active download")
+            bot.answer_callback_query(call.id, tl(lang, 'dl_cancelling') if cancelled else tl(lang, 'dl_no_active'))
             return
         if data.startswith("dl_"):
             parts = data.split("_")
@@ -394,7 +394,7 @@ def callback_inline(call):
         elif data.startswith("profile_theme_"):
             theme = data.rsplit("_", 1)[-1]
             if not set_card_theme(user_id, theme):
-                bot.answer_callback_query(call.id, "Unknown card style")
+                bot.answer_callback_query(call.id, tl(lang, 'card_unknown'))
                 return
             text, markup = profile_theme_view(user_id)
             safe_edit(text, chat_id, message_id, markup)

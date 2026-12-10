@@ -643,7 +643,7 @@ def _alltime_text(chat_id, user_id, lang):
     lines = [tl(lang, 'qz_top_title'), ""]
     for i, (uid, name, points, wins) in enumerate(rows):
         mark = medals[i] if i < 3 else f"{i + 1}."
-        you = " ← ты" if uid == user_id and lang == 'ru' else (" ← you" if uid == user_id else "")
+        you = tl(lang, 'qz_you_mark') if uid == user_id else ""
         lines.append(f"{mark} {h(name or tl(lang, 'qz_player'))} — {points}{you}")
     if private:
         own = db("SELECT COALESCE(SUM(points), 0), COALESCE(SUM(wins), 0) FROM quiz_scores WHERE user_id = ?", (user_id,), "one")
@@ -788,17 +788,18 @@ def quiz_theme_command(message):
     if user is None or not _addressed_to_me(message):
         return
     chat_id = message.chat.id
+    lang = get_lang(user.id)
     if chat_id < 0 and not is_chat_admin(chat_id, user.id):
-        bot.reply_to(message, tl(get_lang(user.id), 'qz_only_admins'))
+        bot.reply_to(message, tl(lang, 'qz_only_admins'))
         return
     args = (message.text or '').split()[1:]
     theme = args[0].lower() if args else ''
     themes = ('mix', 'ru', 'ua', 'world')
     if theme not in themes:
-        bot.reply_to(message, 'Use /quiztheme mix, ru, ua, or world')
+        bot.reply_to(message, tl(lang, 'qz_theme_usage'))
         return
     set_kv(f'quiz_theme_{chat_id}', theme)
-    bot.reply_to(message, f'Quiz theme set: {theme}')
+    bot.reply_to(message, tl(lang, 'qz_theme_set', theme=theme))
 
 
 @bot.message_handler(commands=['quizevery'])

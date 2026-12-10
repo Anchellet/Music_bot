@@ -38,16 +38,17 @@ def generate_search_message(user_id):
     buttons = []
     for i, entry in enumerate(entries):
         source = {'yt': 'YouTube', 'sc': 'SoundCloud', 'deezer': 'Deezer', 'bandcamp': 'Bandcamp'}.get(entry.get('source'), 'Music')
-        prefix = "Suggested: " if entry.get('suggested') else ""
+        prefix = tl(lang, 'sr_suggested') if entry.get('suggested') else ""
         text += (f"{NUMBER_EMOJI[i]} <b>{prefix}{h(short(entry['title'], 60))}</b>\n"
                  f"<i>{h(short(entry['uploader'], 35))}</i> | {format_duration(entry['duration'])} | {source}\n\n")
-        buttons.append(types.InlineKeyboardButton(f"Download {i + 1}", callback_data=f"dl_{search['id']}_{i}_{user_id}"))
+        buttons.append(types.InlineKeyboardButton(tl(lang, 'b_dl_n', n=i + 1), callback_data=f"dl_{search['id']}_{i}_{user_id}"))
     if not entries:
-        text += "No results match this filter. Try All.\n\n"
-    markup.row(*buttons)
+        text += tl(lang, 'sr_no_match') + "\n\n"
+    if buttons:
+        markup.row(*buttons)
     # Keep useful result refinements, but let the search choose providers automatically.
-    modes = [('All', 'all'), ('Up to 5m', 'short'), ('Original', 'original')]
-    markup.row(*[types.InlineKeyboardButton(("[x] " if search.get('filter', 'all') == mode else "") + label,
+    modes = [('f_all', 'all'), ('f_short', 'short'), ('f_original', 'original')]
+    markup.row(*[types.InlineKeyboardButton(("[x] " if search.get('filter', 'all') == mode else "") + tl(lang, label),
                                              callback_data=f"sf_{mode}_{user_id}") for label, mode in modes])
     markup.add(types.InlineKeyboardButton(tl(lang, 'close'), callback_data="back_to_menu"))
     return text + tl(lang, 'tap_number'), markup
