@@ -11,10 +11,11 @@ import requests
 import yt_dlp
 from concurrent.futures import ThreadPoolExecutor
 
-from config import DownloadCancelled, MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
+from config import DATA_DIR, DownloadCancelled, MAX_DURATION_SEC, PLAYLIST_FETCH_MAX, SEARCH_TTL_SEC, UserError, search_ttl_cache
 from texts import DEFAULT_LANG, tl
 
 
+COOKIES_FILE = os.path.join(DATA_DIR, 'cookies.txt')   # в DATA_DIR переживает передеплой
 yt_blocked_until = 0.0
 _search_locks_guard = threading.Lock()
 _search_locks = {}
@@ -35,9 +36,20 @@ def _lock_for_search(key):
 
 def ydl_base():
     opts = {'quiet': True, 'no_warnings': True, 'noplaylist': True, 'socket_timeout': 20}
-    if os.path.exists('cookies.txt'):  # необязательно: куки YouTube
-        opts['cookiefile'] = 'cookies.txt'
+    for path in (COOKIES_FILE, 'cookies.txt'):  # необязательно: куки YouTube (загружаются командой /cookies)
+        if os.path.exists(path):
+            opts['cookiefile'] = path
+            break
     return opts
+
+
+def save_cookies(data):
+    """Сохраняет новые куки YouTube и сразу снимает паузу после блокировки."""
+    global yt_blocked_until
+    with open(COOKIES_FILE, 'wb') as f:
+        f.write(data)
+    yt_blocked_until = 0.0
+    search_ttl_cache.clear()
 
 
 def yt_is_blocked():

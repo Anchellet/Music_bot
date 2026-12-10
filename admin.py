@@ -13,6 +13,27 @@ import shutil
 from errors import report_error
 from helpers import h, now_str, safe_edit
 from stats import send_stats
+from sources import save_cookies
+
+
+@bot.message_handler(content_types=['document'],
+                     func=lambda m: m.from_user.id == ADMIN_ID and (m.caption or '').strip().startswith('/cookies'))
+def admin_cookies_upload(message):
+    """Админ присылает файл cookies.txt с подписью /cookies."""
+    try:
+        if message.document.file_size > 1024 * 1024:
+            bot.reply_to(message, "❌ Файл слишком большой для cookies.txt")
+            return
+        data = bot.download_file(bot.get_file(message.document.file_id).file_path)
+        if b'youtube.com' not in data or b'\t' not in data:
+            bot.reply_to(message, "❌ Это не похоже на cookies.txt от YouTube (нужен формат Netscape)")
+            return
+        save_cookies(data)
+        bot.send_message(message.chat.id, "✅ Куки обновлены. Попробуй скачать трек.")
+        bot.delete_message(message.chat.id, message.message_id)   # чтобы куки не лежали в переписке
+    except Exception as e:
+        report_error("Загрузка куки", e)
+        bot.send_message(message.chat.id, "❌ Не получилось обновить куки, подробности в журнале")
 
 
 def admin_text():
