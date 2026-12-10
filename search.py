@@ -12,6 +12,8 @@ from texts import tl
 
 
 NUMBER_EMOJI = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣"]
+PAGE_SIZE = 5           # треков на странице
+SEARCH_LIMIT = 20       # сколько треков запрашивать всего
 
 
 def filtered_entries(search):
@@ -35,8 +37,11 @@ def generate_search_message(user_id):
     entries = filtered_entries(search)
     markup = types.InlineKeyboardMarkup(row_width=5)
     text = tl(lang, 'found_hdr', q=h(short(search['query'], 50))) + "\n\n"
+    pages = max(1, (len(entries) + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = max(0, min(search.get('page', 0), pages - 1))
+    start = page * PAGE_SIZE
     buttons = []
-    for i, entry in enumerate(entries):
+    for i, entry in enumerate(entries[start:start + PAGE_SIZE]):
         source = {'yt': 'YouTube', 'sc': 'SoundCloud', 'deezer': 'Deezer', 'bandcamp': 'Bandcamp'}.get(entry.get('source'), 'Music')
         prefix = tl(lang, 'sr_suggested') if entry.get('suggested') else ""
         details = []                                    # неизвестные автора и длительность не показываем
@@ -47,11 +52,18 @@ def generate_search_message(user_id):
         details.append(source)
         text += (f"{NUMBER_EMOJI[i]} <b>{prefix}{h(short(entry['title'], 60))}</b>\n"
                  f"{' | '.join(details)}\n\n")
-        buttons.append(types.InlineKeyboardButton(tl(lang, 'b_dl_n', n=i + 1), callback_data=f"dl_{search['id']}_{i}_{user_id}"))
+        buttons.append(types.InlineKeyboardButton(tl(lang, 'b_dl_n', n=i + 1), callback_data=f"dl_{search['id']}_{start + i}_{user_id}"))
     if not entries:
         text += tl(lang, 'sr_no_match') + "\n\n"
     if buttons:
         markup.row(*buttons)
+    if pages > 1:
+        def page_button(label, target):
+            data = f"srpg_{search['id']}_{target}_{user_id}" if 0 <= target < pages else "noop"
+            return types.InlineKeyboardButton(label if data != "noop" else "·", callback_data=data)
+        markup.row(page_button("◀️", page - 1),
+                   types.InlineKeyboardButton(f"{page + 1}/{pages}", callback_data="noop"),
+                   page_button("▶️", page + 1))
     # Keep useful result refinements, but let the search choose providers automatically.
     modes = [('f_all', 'all'), ('f_short', 'short'), ('f_original', 'original')]
     markup.row(*[types.InlineKeyboardButton(("[x] " if search.get('filter', 'all') == mode else "") + tl(lang, label),
@@ -78,7 +90,7 @@ def search_music(message, query, search_type="Текст", status_msg=None, user
         print(f"[ЖУРНАЛ ПОИСКА] {e}")
 
     try:
-        entries = search_tracks(query.replace('-', ' ').strip())
+        entries = search_tracks(query.replace('-', ' ').strip(), SEARCH_LIMIT)
     except Exception as e:
         print(f"[ОШИБКА ПОИСКА] {e}")
         report_error("Поиск треков", e, user_ctx(user, f"Запрос: {query}"))

@@ -324,9 +324,22 @@ def callback_inline(call):
                 bot.answer_callback_query(call.id, tl(lang, 'expired_search'))
                 return
             search['filter'] = mode
+            search['page'] = 0
             text, markup = generate_search_message(user_id)
             safe_edit(text, chat_id, message_id, markup)
             bot.answer_callback_query(call.id)
+            return
+        if data.startswith("srpg_"):
+            _, search_id, page, owner = data.split("_")
+            if owner != str(user_id):
+                return
+            search = user_search_cache.get(user_id)
+            if not search or search['id'] != int(search_id):
+                bot.send_message(chat_id, tl(lang, 'expired_search'))
+                return
+            search['page'] = int(page)
+            text, markup = generate_search_message(user_id)
+            safe_edit(text, chat_id, message_id, markup)
             return
         if data == "dl_cancel":
             cancelled = cancel_download(user_id)

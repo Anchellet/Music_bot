@@ -166,14 +166,14 @@ def normalize_entry(raw, source):
     }
 
 
-def flat_search(source, query):
+def flat_search(source, query, limit=5):
     """Источники: yt (YouTube), ytm (YouTube Music, там чаще точные студийные версии), sc (SoundCloud)."""
     opts = {**ydl_base(), 'extract_flat': True, 'socket_timeout': 12}
     if source == 'ytm':
         target = "https://music.youtube.com/search?q=" + quote(query)
-        opts['playlistend'] = 6
+        opts['playlistend'] = limit + 1
     else:
-        target = f"{'ytsearch6' if source == 'yt' else 'scsearch6'}:{query}"
+        target = f"{'ytsearch' if source == 'yt' else 'scsearch'}{limit + 1}:{query}"
     with yt_dlp.YoutubeDL(opts) as ydl:
         result = ydl.extract_info(target, download=False)
     source = 'yt' if source == 'ytm' else source
@@ -184,7 +184,7 @@ def flat_search(source, query):
             entries.append(entry)
     _fill_missing(entries)
     entries = [e for e in entries if e['title'] != 'Unknown']      # без названия трек не покажешь: лучше перейти к следующему источнику
-    return entries[:5]
+    return entries[:limit]
 
 
 def _deezer_search(query):
@@ -209,10 +209,10 @@ def _similarity(query, entry):
     return difflib.SequenceMatcher(None, wanted, candidate).ratio()
 
 
-def search_tracks(query):
+def search_tracks(query, limit=5):
     """Use cached provider searches and coalesce concurrent duplicate queries."""
     normalized = " ".join(query.casefold().split())
-    key = normalized
+    key = f"{limit}:{normalized}"
     lock = _lock_for_search(key)
     with lock:
         now = time.time()
@@ -228,7 +228,7 @@ def search_tracks(query):
             if source == 'deezer' and entries:      # Deezer только если больше нигде ничего нет
                 break
             try:
-                found = _deezer_search(query) if source == 'deezer' else flat_search(source, query)
+                found = _deezer_search(query) if source == 'deezer' else flat_search(source, query, limit)
                 for item in found:
                     if item['key'] not in seen:
                         seen.add(item['key'])
@@ -242,7 +242,7 @@ def search_tracks(query):
                     mark_yt_blocked(e)
             if len(entries) >= 5:               # мало результатов: добираем из следующего источника
                 break
-        entries = entries[:5]
+        entries = entries[:limit]
         if len(search_ttl_cache) > 200:
             search_ttl_cache.clear()
         # If providers found nothing, offer likely typo corrections from the metadata catalog.

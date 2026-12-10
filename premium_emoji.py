@@ -205,8 +205,10 @@ def convert_markup(markup):
         return convert_reply_markup(markup)
     if not (PREMIUM_EMOJI_BUTTONS and _state['start_regex'] and buttons_supported()):
         return markup
+    # В новых версиях telebot ряды лежат в inline_keyboard, а keyboard доступен только для чтения
+    attr = 'inline_keyboard' if hasattr(markup, 'inline_keyboard') else 'keyboard'
     changed, rows = False, []
-    for row in markup.keyboard:
+    for row in getattr(markup, attr):
         new_row = []
         for button in row:
             is_dict = isinstance(button, dict)
@@ -232,7 +234,7 @@ def convert_markup(markup):
     if not changed:
         return markup
     new_markup = copy.copy(markup)
-    new_markup.keyboard = rows
+    setattr(new_markup, attr, rows)
     return new_markup
 
 
